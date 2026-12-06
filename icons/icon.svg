@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="ContextBridge AI icon">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1E2A2F;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#12171B;stop-opacity:1" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#7AF2C3;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#3FD89A;stop-opacity:1" />
+    </linearGradient>
+    <filter id="softGlow" x="-10%" y="-10%" width="120%" height="130%" color-interpolation-filters="sRGB">
+      <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#5EE6B0" flood-opacity="0.25"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bgGrad)"/>
+  <rect x="8.5" y="8.5" width="111" height="111" rx="27.5" fill="none" stroke="#2E3A42" stroke-width="1"/>
+
+  <!-- Subtle inner highlight -->
+  <path d="M36 16H92C103.046 16 112 24.9543 112 36V44C112 32.9543 103.046 24 92 24H36C24.9543 24 16 32.9543 16 44V36C16 24.9543 24.9543 16 36 16Z" fill="#FFFFFF" fill-opacity="0.03"/>
+
+  <!-- Left node (context/source) -->
+  <g filter="url(#softGlow)">
+    <rect x="24" y="44" width="28" height="40" rx="9" fill="#1A2328" stroke="url(#accentGrad)" stroke-width="2.4"/>
+    <line x1="31" y1="55" x2="45" y2="55" stroke="#8AF2C9" stroke-width="2.2" stroke-linecap="round"/>
+    <line x1="31" y1="62" x2="45" y2="62" stroke="#5EE6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.9"/>
+    <line x1="31" y1="69" x2="40" y2="69" stroke="#5EE6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.7"/>
+  </g>
+
+  <!-- Right node (target AI) -->
+  <g filter="url(#softGlow)">
+    <rect x="76" y="44" width="28" height="40" rx="9" fill="#1A2328" stroke="url(#accentGrad)" stroke-width="2.4"/>
+    <circle cx="90" cy="60" r="6.5" fill="none" stroke="#8AF2C9" stroke-width="2"/>
+    <circle cx="90" cy="60" r="2.2" fill="#7AF2C3"/>
+    <path d="M84 73H96" stroke="#5EE6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.85"/>
+  </g>
+
+  <!-- Bridge connection -->
+  <path d="M52 58H61C66 58 68 64 73 64H76" fill="none" stroke="url(#accentGrad)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M52 70H61C66 70 68 64 73 64H76" fill="none" stroke="#5EE6B0" stroke-width="2.2" stroke-linecap="round" opacity="0.75"/>
+
+  <!-- Direction arrows on bridge -->
+  <path d="M72 60.5L77 64L72 67.5" fill="none" stroke="#8AF2C9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Spark / AI accent -->
+  <g>
+    <path d="M64 28L66.1 33.9L72 36L66.1 38.1L64 44L61.9 38.1L56 36L61.9 33.9L64 28Z" fill="#7AF2C3"/>
+    <path d="M79 24L80.3 27.7L84 29L80.3 30.3L79 34L77.7 30.3L74 29L77.7 27.7L79 24Z" fill="#5EE6B0" opacity="0.9"/>
+  </g>
+
+  <!-- Bottom label dots (subtle, suggest continuity) -->
+  <circle cx="56" cy="96" r="2" fill="#5EE6B0" opacity="0.35"/>
+  <circle cx="64" cy="96" r="2" fill="#5EE6B0" opacity="0.6"/>
+  <circle cx="72" cy="96" r="2" fill="#5EE6B0" opacity="0.35"/>
+</svg>
