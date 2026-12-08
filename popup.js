@@ -10,20 +10,65 @@
   // ============================================================
   // CONFIGURATION
   // ============================================================
+  const SHARED_CONFIG = (() => {
+    try {
+      return (typeof globalThis !== "undefined" && globalThis.ContextBridgeConfig) || {};
+    } catch (error) {
+      return {};
+    }
+  })();
+
+  const PRICE_LABEL = (SHARED_CONFIG.PRICE && SHARED_CONFIG.PRICE.label) || "\u20B91";
+
+  const CURRENT_SCHEMA_VERSION = 2;
+  const DEFAULT_WORKSPACE_NAME = "My workspace";
+  const DEFAULT_WORKSPACE_ID = "ws_default";
+  const DEFAULT_WORKSPACE_COLOR = "#5ee6b0";
+  const MAX_WORKSPACE_NAME_LENGTH = 40;
+  const ALL_WORKSPACES = "all";
+
+  // Fixed palette: every workspace color is one of these accessible swatches.
+  const WORKSPACE_COLORS = [
+    { value: "#5ee6b0", name: "Mint" },
+    { value: "#7aa2f7", name: "Blue" },
+    { value: "#c792ea", name: "Purple" },
+    { value: "#f2c46d", name: "Amber" },
+    { value: "#f07a7a", name: "Coral" },
+    { value: "#f78fb3", name: "Pink" }
+  ];
+  const WORKSPACE_COLOR_VALUES = WORKSPACE_COLORS.map((color) => color.value);
+
   const CONFIG = {
-    CHECKOUT_URL: "https://your-store.gumroad.com/l/contextbridge-ai-pro",
-    MAX_FREE_PROFILES: 3,
-    STORAGE_KEYS: {
+    CHECKOUT_URL: SHARED_CONFIG.CHECKOUT_URL || "https://your-store.gumroad.com/l/contextbridge-ai-pro",
+    MAX_FREE_PROFILES: SHARED_CONFIG.MAX_FREE_PROFILES || 3,
+    MAX_FREE_WORKSPACES: SHARED_CONFIG.MAX_FREE_WORKSPACES || 1,
+    STORAGE_KEYS: SHARED_CONFIG.STORAGE_KEYS || {
       PROFILES: "profiles",
+      WORKSPACES: "workspaces",
+      SCHEMA_VERSION: "schemaVersion",
       IS_PRO: "isPro",
       LICENSE_KEY: "licenseKey"
     },
-    // Hardcoded test key for local Pro UI testing.
-    TEST_LICENSE_KEY: "PRO-TEST-2026",
-    // Set to "gumroad" or "lemonsqueezy" when wiring a real provider.
-    LICENSE_PROVIDER: "gumroad",
-    GUMROAD_PRODUCT_ID: "YOUR_GUMROAD_PRODUCT_ID",
-    LEMONSQUEEZY_API_KEY: "YOUR_LEMON_SQUEEZY_API_KEY"
+    // Keys are issued by the checkout provider only after a successful purchase.
+    LICENSE_PROVIDER: SHARED_CONFIG.LICENSE_PROVIDER || "gumroad",
+    GUMROAD_PRODUCT_ID: SHARED_CONFIG.GUMROAD_PRODUCT_ID || "YOUR_GUMROAD_PRODUCT_ID",
+    LEMONSQUEEZY_PRODUCT_ID: SHARED_CONFIG.LEMONSQUEEZY_PRODUCT_ID || "YOUR_LEMONSQUEEZY_PRODUCT_ID",
+    LICENSE_VERIFY_TIMEOUT_MS: SHARED_CONFIG.LICENSE_VERIFY_TIMEOUT_MS || 12000,
+    PRICE_LABEL
+  };
+
+  const UPGRADE_COPY = {
+    profile: {
+      title: "Free plan limit reached",
+      text: "You can save up to " + CONFIG.MAX_FREE_PROFILES + " profiles on the free plan. Upgrade for " +
+        CONFIG.PRICE_LABEL + " to unlock unlimited profiles and Bridge Chat."
+    },
+    workspace: {
+      title: "Free plan workspace limit reached",
+      text: "The free plan includes " + pluralize(CONFIG.MAX_FREE_WORKSPACES, "workspace") +
+        ". Upgrade for " + CONFIG.PRICE_LABEL +
+        " to unlock unlimited client workspaces, unlimited profiles, and the handoff brief."
+    }
   };
 
   // ============================================================
@@ -31,8 +76,11 @@
   // ============================================================
   const state = {
     profiles: [],
+    workspaces: [],
     isPro: false,
-    editingId: null
+    editingId: null,
+    activeWorkspaceId: null,
+    newWorkspaceColor: DEFAULT_WORKSPACE_COLOR
   };
 
   // ============================================================
@@ -44,6 +92,7 @@
     planUsage: document.getElementById("plan-usage"),
     profileForm: document.getElementById("profile-form"),
     profileId: document.getElementById("profile-id"),
+    profileWorkspace: document.getElementById("profile-workspace"),
     profileTitle: document.getElementById("profile-title"),
     profileContext: document.getElementById("profile-context"),
     charCount: document.getElementById("char-count"),
@@ -52,10 +101,34 @@
     saveBtnLabel: document.getElementById("save-btn-label"),
     cancelEditBtn: document.getElementById("cancel-edit-btn"),
     upgradeBanner: document.getElementById("upgrade-banner"),
+    upgradeBannerTitle: document.getElementById("upgrade-banner-title"),
+    upgradeBannerText: document.getElementById("upgrade-banner-text"),
     dismissBannerBtn: document.getElementById("dismiss-banner-btn"),
+    workspaceChips: document.getElementById("workspace-chips"),
+    workspaceMessage: document.getElementById("workspace-message"),
+    workspaceManage: document.getElementById("workspace-manage"),
+    workspaceManageName: document.getElementById("workspace-manage-name"),
+    renameWorkspaceBtn: document.getElementById("rename-workspace-btn"),
+    deleteWorkspaceBtn: document.getElementById("delete-workspace-btn"),
+    renameWorkspaceForm: document.getElementById("rename-workspace-form"),
+    renameWorkspaceName: document.getElementById("rename-workspace-name"),
+    renameWorkspaceMessage: document.getElementById("rename-workspace-message"),
+    cancelRenameWorkspaceBtn: document.getElementById("cancel-rename-workspace-btn"),
+    deleteWorkspaceForm: document.getElementById("delete-workspace-form"),
+    deleteWorkspaceText: document.getElementById("delete-workspace-text"),
+    deleteWorkspaceDestination: document.getElementById("delete-workspace-destination"),
+    deleteWorkspaceMessage: document.getElementById("delete-workspace-message"),
+    cancelDeleteWorkspaceBtn: document.getElementById("cancel-delete-workspace-btn"),
+    workspaceForm: document.getElementById("workspace-form"),
+    workspaceName: document.getElementById("workspace-name"),
+    workspaceFormMessage: document.getElementById("workspace-form-message"),
+    colorSwatches: document.getElementById("color-swatches"),
+    cancelWorkspaceBtn: document.getElementById("cancel-workspace-btn"),
     profileList: document.getElementById("profile-list"),
     profileCount: document.getElementById("profile-count"),
     emptyState: document.getElementById("empty-state"),
+    emptyStateTitle: document.getElementById("empty-state-title"),
+    emptyStateText: document.getElementById("empty-state-text"),
     toggleLicenseBtn: document.getElementById("toggle-license-btn"),
     licensePanel: document.getElementById("license-panel"),
     licenseKeyInput: document.getElementById("license-key-input"),
@@ -94,13 +167,141 @@
   }
 
   // ============================================================
+  // MIGRATION (schema v1 -> v2)
+  // ============================================================
+  /**
+   * Non-destructive, idempotent migration to schema v2.
+   * - Creates a default workspace when none exists.
+   * - Files every profile under a known workspace.
+   * - Persists everything in a single storage set before the UI renders.
+   * Returns the original data if the write fails, so legacy data still renders
+   * and the migration retries on the next popup open. Never deletes anything.
+   */
+  async function migrateIfNeeded(data) {
+    const version = data[CONFIG.STORAGE_KEYS.SCHEMA_VERSION];
+    const rawProfiles = Array.isArray(data[CONFIG.STORAGE_KEYS.PROFILES])
+      ? data[CONFIG.STORAGE_KEYS.PROFILES]
+      : [];
+    const rawWorkspaces = Array.isArray(data[CONFIG.STORAGE_KEYS.WORKSPACES])
+      ? data[CONFIG.STORAGE_KEYS.WORKSPACES]
+      : [];
+
+    let workspaces = normalizeWorkspaces(rawWorkspaces);
+    const needsDefaultWorkspace = workspaces.length === 0;
+
+    if (needsDefaultWorkspace) {
+      const earliest = rawProfiles.reduce((min, profile) => {
+        if (!profile || typeof profile !== "object") return min;
+        const time = typeof profile.createdAt === "number" ? profile.createdAt : Infinity;
+        return time < min ? time : min;
+      }, Infinity);
+      workspaces = [createDefaultWorkspace(Number.isFinite(earliest) ? earliest : Date.now())];
+    }
+
+    const knownIds = new Set(workspaces.map((workspace) => workspace.id));
+    const fallbackId = workspaces[0].id;
+
+    let needsRepair = (
+      typeof version !== "number" ||
+      version < CURRENT_SCHEMA_VERSION ||
+      needsDefaultWorkspace ||
+      workspaces.length !== rawWorkspaces.length
+    );
+
+    const profiles = rawProfiles.map((profile) => {
+      if (!profile || typeof profile !== "object") return profile;
+      if (typeof profile.workspaceId === "string" && knownIds.has(profile.workspaceId)) {
+        return profile;
+      }
+      needsRepair = true;
+      return { ...profile, workspaceId: fallbackId };
+    });
+
+    if (!needsRepair) {
+      return data;
+    }
+
+    const payload = {
+      [CONFIG.STORAGE_KEYS.PROFILES]: profiles,
+      [CONFIG.STORAGE_KEYS.WORKSPACES]: workspaces,
+      [CONFIG.STORAGE_KEYS.SCHEMA_VERSION]: CURRENT_SCHEMA_VERSION
+    };
+
+    const saved = await storageSet(payload);
+    if (!saved) {
+      return data;
+    }
+
+    return { ...data, ...payload };
+  }
+
+  // ============================================================
   // UTILITIES
   // ============================================================
-  function generateId() {
+  function generateId(prefix) {
+    const idPrefix = typeof prefix === "string" && prefix ? prefix : "pf";
     if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-      return crypto.randomUUID();
+      return idPrefix + "_" + crypto.randomUUID();
     }
-    return "pf_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+    return idPrefix + "_" + Date.now().toString(36) + "_" + Math.random().toString(36).slice(2, 10);
+  }
+
+  function createDefaultWorkspace(createdAt) {
+    const timestamp = typeof createdAt === "number" && createdAt > 0 ? createdAt : Date.now();
+    return {
+      id: DEFAULT_WORKSPACE_ID,
+      name: DEFAULT_WORKSPACE_NAME,
+      color: DEFAULT_WORKSPACE_COLOR,
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+  }
+
+  function normalizeWorkspace(workspace) {
+    if (!workspace || typeof workspace !== "object" || typeof workspace.id !== "string") {
+      return null;
+    }
+
+    const name = String(workspace.name || "").replace(/\s+/g, " ").trim().slice(0, MAX_WORKSPACE_NAME_LENGTH);
+    if (!name) return null;
+
+    const createdAt = typeof workspace.createdAt === "number" ? workspace.createdAt : Date.now();
+    return {
+      id: String(workspace.id),
+      name: name,
+      color: WORKSPACE_COLOR_VALUES.includes(workspace.color) ? workspace.color : DEFAULT_WORKSPACE_COLOR,
+      createdAt: createdAt,
+      updatedAt: typeof workspace.updatedAt === "number" ? workspace.updatedAt : createdAt
+    };
+  }
+
+  function normalizeWorkspaces(raw) {
+    if (!Array.isArray(raw)) return [];
+    return raw.map(normalizeWorkspace).filter(Boolean);
+  }
+
+  function resolveWorkspaceId(workspaceId, workspaces) {
+    const id = typeof workspaceId === "string" ? workspaceId : "";
+    if (workspaces.some((workspace) => workspace.id === id)) return id;
+    return workspaces.length > 0 ? workspaces[0].id : DEFAULT_WORKSPACE_ID;
+  }
+
+  function findWorkspace(workspaceId) {
+    return state.workspaces.find((workspace) => workspace.id === workspaceId) || null;
+  }
+
+  function getFilteredProfiles() {
+    if (state.activeWorkspaceId === null) return state.profiles;
+    return state.profiles.filter((profile) => profile.workspaceId === state.activeWorkspaceId);
+  }
+
+  function pluralize(count, singular) {
+    return count + " " + singular + (count === 1 ? "" : "s");
+  }
+
+  function pickNextWorkspaceColor() {
+    const index = state.workspaces.length % WORKSPACE_COLORS.length;
+    return WORKSPACE_COLORS[index].value;
   }
 
   function normalizeText(value) {
@@ -137,6 +338,13 @@
     setMessage(els.formMessage, "", null);
   }
 
+  function showUpgradeBanner(reason) {
+    const copy = UPGRADE_COPY[reason] || UPGRADE_COPY.profile;
+    els.upgradeBannerTitle.textContent = copy.title;
+    els.upgradeBannerText.textContent = copy.text;
+    els.upgradeBanner.hidden = false;
+  }
+
   function updateCharCount() {
     const length = els.profileContext.value.length;
     els.charCount.textContent = length + " / 4000";
@@ -146,45 +354,86 @@
   // LICENSE VERIFICATION
   // ============================================================
   /**
-   * Verifies a license key.
-   * - Accepts the local test key "PRO-TEST-2026" for immediate Pro unlock.
-   * - Includes real API templates for Gumroad and Lemon Squeezy.
+   * Verifies a license key with the configured checkout provider.
+   * Keys are only issued by the provider after a successful ₹1 purchase, so
+   * there is deliberately no local test key or offline unlock path.
    *
-   * @param {string} key - The license key to verify.
+   * @param {string} key - The license key supplied by the provider.
    * @returns {Promise<{valid: boolean, message: string}>}
    */
   async function verifyLicenseKey(key) {
     const trimmedKey = String(key || "").trim();
 
     if (!trimmedKey) {
-      return { valid: false, message: "Please enter a license key." };
+      return { valid: false, message: "Please enter the license key from your purchase." };
     }
 
-    // Local test key for development/testing.
-    if (trimmedKey === CONFIG.TEST_LICENSE_KEY) {
-      return { valid: true, message: "Test license verified. Pro unlocked locally." };
+    const provider = String(CONFIG.LICENSE_PROVIDER || "").toLowerCase();
+
+    if (provider === "gumroad") {
+      return verifyGumroadLicense(trimmedKey);
     }
 
-    // ---- Gumroad License Verification Template ----
-    // Uncomment and configure CONFIG.GUMROAD_PRODUCT_ID to use.
-    /*
+    if (provider === "lemonsqueezy") {
+      return verifyLemonSqueezyLicense(trimmedKey);
+    }
+
+    return {
+      valid: false,
+      message: "License verification is not configured. Set LICENSE_PROVIDER in config.js."
+    };
+  }
+
+  function isPlaceholder(value) {
+    return !value || String(value).indexOf("YOUR_") === 0;
+  }
+
+  async function fetchJsonWithTimeout(url, options) {
+    const controller = new AbortController();
+    const timeoutMs = CONFIG.LICENSE_VERIFY_TIMEOUT_MS || 12000;
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
-      const response = await fetch("https://api.gumroad.com/v2/licenses/verify", {
+      const response = await fetch(url, Object.assign({}, options, { signal: controller.signal }));
+      const text = await response.text();
+      if (!text) return null;
+      try {
+        return JSON.parse(text);
+      } catch (parseError) {
+        return null;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  async function verifyGumroadLicense(licenseKey) {
+    if (isPlaceholder(CONFIG.GUMROAD_PRODUCT_ID)) {
+      return {
+        valid: false,
+        message: "License verification is not configured. Set GUMROAD_PRODUCT_ID in config.js."
+      };
+    }
+
+    try {
+      const data = await fetchJsonWithTimeout("https://api.gumroad.com/v2/licenses/verify", {
         method: "POST",
         headers: {
           "Content-Type": "application/x-www-form-urlencoded"
         },
         body: new URLSearchParams({
           product_id: CONFIG.GUMROAD_PRODUCT_ID,
-          license_key: trimmedKey,
+          license_key: licenseKey,
           increment_uses_count: "false"
         })
       });
 
-      const data = await response.json();
-      const purchase = data && data.purchase;
+      if (!data) {
+        return { valid: false, message: "Could not verify your license right now. Please try again." };
+      }
+
+      const purchase = data.purchase;
       const isValid = Boolean(
-        data &&
         data.success &&
         purchase &&
         !purchase.refunded &&
@@ -193,53 +442,69 @@
       );
 
       if (isValid) {
-        return { valid: true, message: "License verified. Pro unlocked." };
+        return { valid: true, message: "Purchase verified. Pro unlocked." };
       }
 
-      return { valid: false, message: "License key is invalid or has been refunded." };
+      return { valid: false, message: "This license key is invalid, refunded, or not for this product." };
     } catch (error) {
       console.error("[ContextBridge] Gumroad verification error:", error);
-      return { valid: false, message: "Could not verify license. Check your connection and try again." };
+      return {
+        valid: false,
+        message: error && error.name === "AbortError"
+          ? "License verification timed out. Please try again."
+          : "Could not verify your license. Check your connection and try again."
+      };
     }
-    */
+  }
 
-    // ---- Lemon Squeezy License Verification Template ----
-    // Uncomment and configure CONFIG.LEMONSQUEEZY_API_KEY to use.
-    /*
+  async function verifyLemonSqueezyLicense(licenseKey) {
+    if (isPlaceholder(CONFIG.LEMONSQUEEZY_PRODUCT_ID)) {
+      return {
+        valid: false,
+        message: "License verification is not configured. Set LEMONSQUEEZY_PRODUCT_ID in config.js."
+      };
+    }
+
     try {
-      const response = await fetch("https://api.lemonsqueezy.com/v1/licenses/validate", {
+      const data = await fetchJsonWithTimeout("https://api.lemonsqueezy.com/v1/licenses/validate", {
         method: "POST",
         headers: {
           "Accept": "application/json",
           "Content-Type": "application/json"
-          // For some setups you may also include:
-          // "Authorization": "Bearer " + CONFIG.LEMONSQUEEZY_API_KEY
         },
         body: JSON.stringify({
-          license_key: trimmedKey
+          license_key: licenseKey
         })
       });
 
-      const data = await response.json();
-      const status = data && data.license_key ? data.license_key.status : null;
-      const isValid = Boolean(data && data.valid === true && status === "active");
-
-      if (isValid) {
-        return { valid: true, message: "License verified. Pro unlocked." };
+      if (!data) {
+        return { valid: false, message: "Could not verify your license right now. Please try again." };
       }
 
-      return { valid: false, message: "License key is invalid or inactive." };
+      const license = data.license_key;
+      const expectedProductId = String(CONFIG.LEMONSQUEEZY_PRODUCT_ID);
+      const isValid = Boolean(
+        data.valid === true &&
+        license &&
+        license.status === "active" &&
+        license.product_id != null &&
+        String(license.product_id) === expectedProductId
+      );
+
+      if (isValid) {
+        return { valid: true, message: "Purchase verified. Pro unlocked." };
+      }
+
+      return { valid: false, message: "This license key is invalid, inactive, or not for this product." };
     } catch (error) {
       console.error("[ContextBridge] Lemon Squeezy verification error:", error);
-      return { valid: false, message: "Could not verify license. Check your connection and try again." };
+      return {
+        valid: false,
+        message: error && error.name === "AbortError"
+          ? "License verification timed out. Please try again."
+          : "Could not verify your license. Check your connection and try again."
+      };
     }
-    */
-
-    // Default fallback when no real provider is configured.
-    return {
-      valid: false,
-      message: "Invalid license key. Use PRO-TEST-2026 for local testing, or connect a license provider in popup.js."
-    };
   }
 
   // ============================================================
@@ -247,12 +512,14 @@
   // ============================================================
   function renderPlanUI() {
     const count = state.profiles.length;
+    const workspaceCount = state.workspaces.length;
     const limit = CONFIG.MAX_FREE_PROFILES;
 
     if (state.isPro) {
       els.planPill.textContent = "Pro";
       els.planPill.classList.add("is-pro");
-      els.planUsage.textContent = count + " Profile" + (count === 1 ? "" : "s") + " (Unlimited)";
+      els.planUsage.textContent = pluralize(count, "Profile") + " · " +
+        pluralize(workspaceCount, "workspace") + " (Unlimited)";
       els.planStatus.classList.add("is-pro");
       els.upgradeBtn.classList.add("is-pro");
       els.upgradeBtn.textContent = "Pro Plan Active";
@@ -262,28 +529,171 @@
     } else {
       els.planPill.textContent = "Free";
       els.planPill.classList.remove("is-pro");
-      els.planUsage.textContent = count + "/" + limit + " Profiles";
+      els.planUsage.textContent = count + "/" + limit + " Profiles · " +
+        workspaceCount + "/" + CONFIG.MAX_FREE_WORKSPACES + " Workspace" +
+        (CONFIG.MAX_FREE_WORKSPACES === 1 ? "" : "s");
       els.planStatus.classList.remove("is-pro");
       els.upgradeBtn.classList.remove("is-pro");
-      els.upgradeBtn.innerHTML = '<span class="btn-icon" aria-hidden="true">✦</span><span>Upgrade to Pro ($4.99)</span>';
+      els.upgradeBtn.innerHTML =
+        '<span class="btn-icon" aria-hidden="true">\u2726</span>' +
+        '<span>Unlock Pro (' + CONFIG.PRICE_LABEL + ')</span>';
       els.upgradeBtn.href = CONFIG.CHECKOUT_URL;
       els.upgradeBtn.removeAttribute("aria-disabled");
       els.upgradeBtn.tabIndex = 0;
     }
   }
 
-  function renderProfiles() {
-    els.profileList.innerHTML = "";
-    els.profileCount.textContent = String(state.profiles.length);
+  function createWorkspaceChip(workspace, isActive) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "workspace-chip" + (isActive ? " is-active" : "");
+    chip.dataset.workspaceId = workspace.id;
+    chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+    chip.style.setProperty("--workspace-color", workspace.color);
+    chip.textContent = workspace.name;
+    chip.title = workspace.name;
+    return chip;
+  }
 
-    const hasProfiles = state.profiles.length > 0;
-    els.emptyState.hidden = hasProfiles;
+  function createAllWorkspaceChip(isActive) {
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "workspace-chip workspace-chip-all" + (isActive ? " is-active" : "");
+    chip.dataset.workspaceId = ALL_WORKSPACES;
+    chip.setAttribute("aria-pressed", isActive ? "true" : "false");
+    chip.textContent = "All";
+    return chip;
+  }
 
-    if (!hasProfiles) {
+  function createNewWorkspaceButton() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "workspace-chip workspace-chip-new";
+    button.dataset.action = "new-workspace";
+    button.setAttribute("aria-controls", "workspace-form");
+    button.setAttribute("aria-expanded", String(!els.workspaceForm.hidden));
+    button.textContent = "+ New workspace";
+    return button;
+  }
+
+  function renderWorkspaceChips() {
+    els.workspaceChips.innerHTML = "";
+    els.workspaceChips.appendChild(createAllWorkspaceChip(state.activeWorkspaceId === null));
+
+    state.workspaces.forEach((workspace) => {
+      els.workspaceChips.appendChild(
+        createWorkspaceChip(workspace, workspace.id === state.activeWorkspaceId)
+      );
+    });
+
+    els.workspaceChips.appendChild(createNewWorkspaceButton());
+  }
+
+  function renderWorkspaceManage() {
+    const workspace = findWorkspace(state.activeWorkspaceId);
+    els.workspaceManage.hidden = !workspace;
+    if (!workspace) return;
+
+    const isLastWorkspace = state.workspaces.length <= 1;
+    els.workspaceManageName.textContent = workspace.name;
+    els.workspaceManageName.title = workspace.name;
+    els.workspaceManageName.style.setProperty("--workspace-color", workspace.color);
+    els.deleteWorkspaceBtn.disabled = isLastWorkspace;
+    els.deleteWorkspaceBtn.title = isLastWorkspace
+      ? "The last workspace cannot be deleted."
+      : "Delete this workspace";
+  }
+
+  function renderColorSwatches() {
+    els.colorSwatches.innerHTML = "";
+
+    WORKSPACE_COLORS.forEach((color) => {
+      const isActive = color.value === state.newWorkspaceColor;
+      const swatch = document.createElement("button");
+      swatch.type = "button";
+      swatch.className = "color-swatch" + (isActive ? " is-active" : "");
+      swatch.dataset.color = color.value;
+      swatch.style.setProperty("--swatch-color", color.value);
+      swatch.setAttribute("aria-pressed", isActive ? "true" : "false");
+      swatch.setAttribute("aria-label", color.name);
+      swatch.title = color.name;
+      els.colorSwatches.appendChild(swatch);
+    });
+  }
+
+  function getEditingProfile() {
+    if (!state.editingId) return null;
+    return state.profiles.find((profile) => profile.id === state.editingId) || null;
+  }
+
+  function renderProfileWorkspaceSelect(preferredId) {
+    els.profileWorkspace.innerHTML = "";
+
+    state.workspaces.forEach((workspace) => {
+      const option = document.createElement("option");
+      option.value = workspace.id;
+      option.textContent = workspace.name;
+      els.profileWorkspace.appendChild(option);
+    });
+
+    els.profileWorkspace.value = resolveWorkspaceId(preferredId, state.workspaces);
+  }
+
+  function syncProfileWorkspaceSelect() {
+    const editing = getEditingProfile();
+    renderProfileWorkspaceSelect(editing ? editing.workspaceId : state.activeWorkspaceId);
+  }
+
+  function getPreferredProfileWorkspaceId() {
+    const editing = getEditingProfile();
+    if (editing && findWorkspace(editing.workspaceId)) return editing.workspaceId;
+    if (findWorkspace(els.profileWorkspace.value)) return els.profileWorkspace.value;
+    return state.activeWorkspaceId;
+  }
+
+  function revealWorkspace(workspaceId) {
+    if (state.activeWorkspaceId !== null && state.activeWorkspaceId !== workspaceId) {
+      state.activeWorkspaceId = workspaceId;
+    }
+  }
+
+  function createWorkspaceBadge(workspace) {
+    const badge = document.createElement("span");
+    badge.className = "profile-workspace-badge";
+    badge.style.setProperty("--workspace-color", workspace.color);
+    badge.textContent = workspace.name;
+    badge.title = workspace.name;
+    badge.setAttribute("aria-label", "Workspace: " + workspace.name);
+    return badge;
+  }
+
+  function updateEmptyState() {
+    const activeWorkspace = findWorkspace(state.activeWorkspaceId);
+
+    if (activeWorkspace) {
+      els.emptyStateTitle.textContent = "No profiles in " + activeWorkspace.name + " yet";
+      els.emptyStateText.textContent = "Create a profile above and assign it to this workspace.";
       return;
     }
 
-    const sorted = [...state.profiles].sort((a, b) => {
+    els.emptyStateTitle.textContent = "No profiles yet";
+    els.emptyStateText.textContent =
+      "Save your first context profile above. It will appear here and in the in-page toolbar.";
+  }
+
+  function renderProfiles() {
+    els.profileList.innerHTML = "";
+
+    const visibleProfiles = getFilteredProfiles();
+    els.profileCount.textContent = String(visibleProfiles.length);
+    els.emptyState.hidden = visibleProfiles.length > 0;
+
+    if (visibleProfiles.length === 0) {
+      updateEmptyState();
+      return;
+    }
+
+    const sorted = [...visibleProfiles].sort((a, b) => {
       const aTime = a.updatedAt || a.createdAt || 0;
       const bTime = b.updatedAt || b.createdAt || 0;
       return bTime - aTime;
@@ -300,15 +710,26 @@
       const top = document.createElement("div");
       top.className = "profile-card-top";
 
+      const heading = document.createElement("div");
+      heading.className = "profile-card-heading";
+
       const title = document.createElement("h3");
       title.className = "profile-title";
       title.textContent = profile.title;
+      heading.appendChild(title);
+
+      if (state.activeWorkspaceId === null) {
+        const workspace = findWorkspace(profile.workspaceId);
+        if (workspace) {
+          heading.appendChild(createWorkspaceBadge(workspace));
+        }
+      }
 
       const meta = document.createElement("span");
       meta.className = "profile-meta";
       meta.textContent = formatRelativeTime(profile.updatedAt || profile.createdAt);
 
-      top.appendChild(title);
+      top.appendChild(heading);
       top.appendChild(meta);
 
       const preview = document.createElement("p");
@@ -342,6 +763,9 @@
 
   function render() {
     renderPlanUI();
+    renderWorkspaceChips();
+    renderWorkspaceManage();
+    renderProfileWorkspaceSelect(getPreferredProfileWorkspaceId());
     renderProfiles();
   }
 
@@ -358,6 +782,7 @@
     els.cancelEditBtn.hidden = true;
     clearFormMessage();
     updateCharCount();
+    syncProfileWorkspaceSelect();
     renderProfiles();
   }
 
@@ -374,6 +799,7 @@
     els.cancelEditBtn.hidden = false;
     clearFormMessage();
     updateCharCount();
+    syncProfileWorkspaceSelect();
     renderProfiles();
     els.profileTitle.focus();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -386,6 +812,7 @@
 
     const title = String(els.profileTitle.value || "").trim();
     const context = String(els.profileContext.value || "").trim();
+    const workspaceId = resolveWorkspaceId(els.profileWorkspace.value, state.workspaces);
     const editingId = state.editingId;
 
     if (!title) {
@@ -422,18 +849,22 @@
 
       const updated = {
         ...state.profiles[index],
+        workspaceId: workspaceId,
         title: title,
         context: context,
         updatedAt: Date.now()
       };
 
+      const previous = state.profiles[index];
       state.profiles[index] = updated;
       const saved = await storageSet({ [CONFIG.STORAGE_KEYS.PROFILES]: state.profiles });
       if (!saved) {
+        state.profiles[index] = previous;
         setMessage(els.formMessage, "Could not save changes. Please try again.", "error");
         return;
       }
 
+      revealWorkspace(workspaceId);
       resetForm();
       setMessage(els.formMessage, "Profile updated.", "success");
       render();
@@ -442,13 +873,14 @@
 
     // New profile: enforce free limit.
     if (!state.isPro && state.profiles.length >= CONFIG.MAX_FREE_PROFILES) {
-      els.upgradeBanner.hidden = false;
+      showUpgradeBanner("profile");
       setMessage(els.formMessage, "Free plan limit reached. Upgrade to save more profiles.", "error");
       return;
     }
 
     const newProfile = {
-      id: generateId(),
+      id: generateId("pf"),
+      workspaceId: workspaceId,
       title: title,
       context: context,
       createdAt: Date.now(),
@@ -463,6 +895,7 @@
       return;
     }
 
+    revealWorkspace(workspaceId);
     resetForm();
     setMessage(els.formMessage, "Profile saved.", "success");
     render();
@@ -551,6 +984,299 @@
   }
 
   // ============================================================
+  // WORKSPACE ACTIONS
+  // ============================================================
+  function handleWorkspaceChipsClick(event) {
+    const button = event.target.closest("button");
+    if (!button || !els.workspaceChips.contains(button)) return;
+
+    if (button.dataset.action === "new-workspace") {
+      openWorkspaceForm();
+      return;
+    }
+
+    const workspaceId = button.dataset.workspaceId;
+    if (!workspaceId) return;
+
+    closeWorkspaceForm();
+    closeWorkspaceEditors();
+    state.activeWorkspaceId = workspaceId === ALL_WORKSPACES ? null : workspaceId;
+    syncProfileWorkspaceSelect();
+    renderWorkspaceChips();
+    renderWorkspaceManage();
+    renderProfiles();
+  }
+
+  function openWorkspaceForm() {
+    if (!state.isPro && state.workspaces.length >= CONFIG.MAX_FREE_WORKSPACES) {
+      showUpgradeBanner("workspace");
+      return;
+    }
+
+    closeWorkspaceEditors();
+    els.workspaceForm.hidden = false;
+    els.workspaceName.value = "";
+    state.newWorkspaceColor = pickNextWorkspaceColor();
+    setMessage(els.workspaceMessage, "", null);
+    setMessage(els.workspaceFormMessage, "", null);
+    renderColorSwatches();
+    renderWorkspaceChips();
+    els.workspaceName.focus();
+  }
+
+  function closeWorkspaceForm() {
+    els.workspaceForm.hidden = true;
+    els.workspaceName.value = "";
+    setMessage(els.workspaceMessage, "", null);
+    setMessage(els.workspaceFormMessage, "", null);
+    renderWorkspaceChips();
+  }
+
+  function handleColorSwatchClick(event) {
+    const swatch = event.target.closest("button[data-color]");
+    if (!swatch) return;
+    state.newWorkspaceColor = swatch.dataset.color;
+    renderColorSwatches();
+  }
+
+  function closeRenameWorkspaceForm() {
+    els.renameWorkspaceForm.hidden = true;
+    els.renameWorkspaceName.value = "";
+    setMessage(els.renameWorkspaceMessage, "", null);
+  }
+
+  function closeDeleteWorkspaceForm() {
+    els.deleteWorkspaceForm.hidden = true;
+    els.deleteWorkspaceDestination.innerHTML = "";
+    setMessage(els.deleteWorkspaceMessage, "", null);
+  }
+
+  function closeWorkspaceEditors() {
+    closeRenameWorkspaceForm();
+    closeDeleteWorkspaceForm();
+  }
+
+  function openRenameWorkspaceForm() {
+    const workspace = findWorkspace(state.activeWorkspaceId);
+    if (!workspace) return;
+
+    closeWorkspaceForm();
+    closeDeleteWorkspaceForm();
+    els.renameWorkspaceForm.hidden = false;
+    els.renameWorkspaceName.value = workspace.name;
+    setMessage(els.renameWorkspaceMessage, "", null);
+    els.renameWorkspaceName.focus();
+  }
+
+  async function handleRenameWorkspace(event) {
+    event.preventDefault();
+    const workspace = findWorkspace(state.activeWorkspaceId);
+    if (!workspace) {
+      setMessage(els.renameWorkspaceMessage, "Workspace not found. Refresh and try again.", "error");
+      return;
+    }
+
+    const name = normalizeText(els.renameWorkspaceName.value).slice(0, MAX_WORKSPACE_NAME_LENGTH);
+    if (!name) {
+      setMessage(els.renameWorkspaceMessage, "Workspace name is required.", "error");
+      els.renameWorkspaceName.focus();
+      return;
+    }
+
+    const index = state.workspaces.findIndex((item) => item.id === workspace.id);
+    if (index === -1) {
+      setMessage(els.renameWorkspaceMessage, "Workspace not found. Refresh and try again.", "error");
+      return;
+    }
+
+    const duplicate = state.workspaces.some(
+      (item) => item.id !== workspace.id && item.name.toLowerCase() === name.toLowerCase()
+    );
+    const previous = state.workspaces[index];
+    state.workspaces[index] = { ...previous, name: name, updatedAt: Date.now() };
+
+    const saved = await storageSet({ [CONFIG.STORAGE_KEYS.WORKSPACES]: state.workspaces });
+    if (!saved) {
+      state.workspaces[index] = previous;
+      setMessage(els.renameWorkspaceMessage, "Could not rename workspace. Please try again.", "error");
+      return;
+    }
+
+    closeRenameWorkspaceForm();
+    render();
+    setMessage(
+      els.workspaceMessage,
+      duplicate ? "Workspace renamed. Another workspace already uses this name." : "Workspace renamed.",
+      "success"
+    );
+  }
+
+  function renderDeleteWorkspaceDestinations(excludeId) {
+    els.deleteWorkspaceDestination.innerHTML = "";
+
+    state.workspaces
+      .filter((workspace) => workspace.id !== excludeId)
+      .forEach((workspace) => {
+        const option = document.createElement("option");
+        option.value = workspace.id;
+        option.textContent = workspace.name;
+        els.deleteWorkspaceDestination.appendChild(option);
+      });
+  }
+
+  async function handleDeleteWorkspaceClick() {
+    const workspace = findWorkspace(state.activeWorkspaceId);
+    if (!workspace) return;
+
+    if (state.workspaces.length <= 1) {
+      setMessage(els.workspaceMessage, "The last workspace cannot be deleted.", "error");
+      return;
+    }
+
+    const profileCount = state.profiles.filter(
+      (profile) => profile.workspaceId === workspace.id
+    ).length;
+
+    if (profileCount === 0) {
+      const confirmed = window.confirm(
+        "Delete workspace \"" + workspace.name + "\"?\n\nThis cannot be undone."
+      );
+      if (!confirmed) return;
+      await deleteWorkspaceRecord(workspace.id, null);
+      return;
+    }
+
+    closeWorkspaceForm();
+    closeRenameWorkspaceForm();
+    renderDeleteWorkspaceDestinations(workspace.id);
+    els.deleteWorkspaceText.textContent = pluralize(profileCount, "profile") +
+      " in \"" + workspace.name + "\" will move to the workspace you choose. No profiles are deleted.";
+    setMessage(els.deleteWorkspaceMessage, "", null);
+    els.deleteWorkspaceForm.hidden = false;
+    els.deleteWorkspaceDestination.focus();
+  }
+
+  async function handleDeleteWorkspace(event) {
+    event.preventDefault();
+    const workspace = findWorkspace(state.activeWorkspaceId);
+    if (!workspace) {
+      setMessage(els.deleteWorkspaceMessage, "Workspace not found. Refresh and try again.", "error");
+      return;
+    }
+
+    const destination = findWorkspace(els.deleteWorkspaceDestination.value);
+    if (!destination || destination.id === workspace.id) {
+      setMessage(els.deleteWorkspaceMessage, "Choose a destination workspace.", "error");
+      return;
+    }
+
+    await deleteWorkspaceRecord(workspace.id, destination.id);
+  }
+
+  async function deleteWorkspaceRecord(workspaceId, destinationId) {
+    const workspace = findWorkspace(workspaceId);
+    if (!workspace || state.workspaces.length <= 1) return false;
+
+    const previousProfiles = state.profiles;
+    const previousWorkspaces = state.workspaces;
+    const timestamp = Date.now();
+    const wasEditingDeletedWorkspace = Boolean(
+      state.editingId && previousProfiles.some(
+        (profile) => profile.id === state.editingId && profile.workspaceId === workspaceId
+      )
+    );
+
+    let movedCount = 0;
+    const profiles = destinationId
+      ? previousProfiles.map((profile) => {
+          if (profile.workspaceId !== workspaceId) return profile;
+          movedCount += 1;
+          return { ...profile, workspaceId: destinationId, updatedAt: timestamp };
+        })
+      : previousProfiles;
+    const workspaces = previousWorkspaces.filter((item) => item.id !== workspaceId);
+    const payload = { [CONFIG.STORAGE_KEYS.WORKSPACES]: workspaces };
+    if (destinationId) {
+      payload[CONFIG.STORAGE_KEYS.PROFILES] = profiles;
+    }
+
+    state.profiles = profiles;
+    state.workspaces = workspaces;
+    const saved = await storageSet(payload);
+    if (!saved) {
+      state.profiles = previousProfiles;
+      state.workspaces = previousWorkspaces;
+      const messageTarget = els.deleteWorkspaceForm.hidden ? els.workspaceMessage : els.deleteWorkspaceMessage;
+      setMessage(messageTarget, "Could not delete workspace. Please try again.", "error");
+      return false;
+    }
+
+    state.activeWorkspaceId = null;
+    closeWorkspaceEditors();
+    if (wasEditingDeletedWorkspace) {
+      resetForm();
+    }
+    render();
+
+    const destination = destinationId ? findWorkspace(destinationId) : null;
+    setMessage(
+      els.workspaceMessage,
+      destination
+        ? "Workspace deleted. " + pluralize(movedCount, "profile") + " moved to \"" + destination.name + "\"."
+        : "Workspace deleted.",
+      "success"
+    );
+    return true;
+  }
+
+  async function handleCreateWorkspace(event) {
+    event.preventDefault();
+    setMessage(els.workspaceFormMessage, "", null);
+
+    if (!state.isPro && state.workspaces.length >= CONFIG.MAX_FREE_WORKSPACES) {
+      showUpgradeBanner("workspace");
+      return;
+    }
+
+    const name = normalizeText(els.workspaceName.value).slice(0, MAX_WORKSPACE_NAME_LENGTH);
+    if (!name) {
+      setMessage(els.workspaceFormMessage, "Workspace name is required.", "error");
+      els.workspaceName.focus();
+      return;
+    }
+
+    const duplicate = state.workspaces.some(
+      (workspace) => workspace.name.toLowerCase() === name.toLowerCase()
+    );
+
+    const workspace = {
+      id: generateId("ws"),
+      name: name,
+      color: state.newWorkspaceColor,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+
+    state.workspaces.push(workspace);
+    const saved = await storageSet({ [CONFIG.STORAGE_KEYS.WORKSPACES]: state.workspaces });
+    if (!saved) {
+      state.workspaces.pop();
+      setMessage(els.workspaceFormMessage, "Could not create workspace. Please try again.", "error");
+      return;
+    }
+
+    state.activeWorkspaceId = workspace.id;
+    syncProfileWorkspaceSelect();
+    closeWorkspaceForm();
+    render();
+    setMessage(
+      els.workspaceMessage,
+      duplicate ? "Workspace created. Another workspace already uses this name." : "Workspace created.",
+      "success"
+    );
+  }
+
+  // ============================================================
   // LICENSE UI
   // ============================================================
   function toggleLicensePanel() {
@@ -580,11 +1306,15 @@
       const result = await verifyLicenseKey(key);
 
       if (result.valid) {
-        state.isPro = true;
-        await storageSet({
+        const saved = await storageSet({
           [CONFIG.STORAGE_KEYS.IS_PRO]: true,
           [CONFIG.STORAGE_KEYS.LICENSE_KEY]: key
         });
+        if (!saved) {
+          setMessage(els.licenseMessage, "License verified, but saving Pro status failed. Please try again.", "error");
+          return;
+        }
+        state.isPro = true;
         setMessage(els.licenseMessage, result.message || "Pro unlocked.", "success");
         els.licenseKeyInput.value = "";
         els.upgradeBanner.hidden = true;
@@ -605,11 +1335,22 @@
   // INITIALIZATION
   // ============================================================
   async function loadState() {
-    const data = await storageGet([
+    const rawData = await storageGet([
       CONFIG.STORAGE_KEYS.PROFILES,
+      CONFIG.STORAGE_KEYS.WORKSPACES,
+      CONFIG.STORAGE_KEYS.SCHEMA_VERSION,
       CONFIG.STORAGE_KEYS.IS_PRO,
       CONFIG.STORAGE_KEYS.LICENSE_KEY
     ]);
+
+    const data = await migrateIfNeeded(rawData);
+
+    const workspaces = normalizeWorkspaces(data[CONFIG.STORAGE_KEYS.WORKSPACES]);
+    state.workspaces = workspaces.length > 0 ? workspaces : [createDefaultWorkspace()];
+
+    if (state.activeWorkspaceId !== null && !findWorkspace(state.activeWorkspaceId)) {
+      state.activeWorkspaceId = null;
+    }
 
     const rawProfiles = Array.isArray(data[CONFIG.STORAGE_KEYS.PROFILES])
       ? data[CONFIG.STORAGE_KEYS.PROFILES]
@@ -618,13 +1359,17 @@
     // Sanitize profiles to avoid rendering corrupted storage entries.
     state.profiles = rawProfiles
       .filter((p) => p && typeof p === "object" && typeof p.id === "string")
-      .map((p) => ({
-        id: String(p.id),
-        title: typeof p.title === "string" ? p.title : "Untitled profile",
-        context: typeof p.context === "string" ? p.context : "",
-        createdAt: typeof p.createdAt === "number" ? p.createdAt : Date.now(),
-        updatedAt: typeof p.updatedAt === "number" ? p.updatedAt : (typeof p.createdAt === "number" ? p.createdAt : Date.now())
-      }))
+      .map((p) => {
+        const createdAt = typeof p.createdAt === "number" ? p.createdAt : Date.now();
+        return {
+          id: String(p.id),
+          workspaceId: resolveWorkspaceId(p.workspaceId, state.workspaces),
+          title: typeof p.title === "string" ? p.title : "Untitled profile",
+          context: typeof p.context === "string" ? p.context : "",
+          createdAt: createdAt,
+          updatedAt: typeof p.updatedAt === "number" ? p.updatedAt : createdAt
+        };
+      })
       .filter((p) => p.title.trim() && p.context.trim());
 
     state.isPro = Boolean(data[CONFIG.STORAGE_KEYS.IS_PRO]);
@@ -632,6 +1377,7 @@
 
   function bindEvents() {
     els.profileForm.addEventListener("submit", handleSave);
+    els.profileWorkspace.addEventListener("change", clearFormMessage);
     els.profileContext.addEventListener("input", () => {
       updateCharCount();
       clearFormMessage();
@@ -642,6 +1388,25 @@
       els.upgradeBanner.hidden = true;
     });
     els.profileList.addEventListener("click", handleProfileListClick);
+    els.workspaceChips.addEventListener("click", handleWorkspaceChipsClick);
+    els.workspaceForm.addEventListener("submit", handleCreateWorkspace);
+    els.workspaceName.addEventListener("input", () => {
+      setMessage(els.workspaceFormMessage, "", null);
+    });
+    els.colorSwatches.addEventListener("click", handleColorSwatchClick);
+    els.cancelWorkspaceBtn.addEventListener("click", closeWorkspaceForm);
+    els.renameWorkspaceBtn.addEventListener("click", openRenameWorkspaceForm);
+    els.deleteWorkspaceBtn.addEventListener("click", handleDeleteWorkspaceClick);
+    els.renameWorkspaceForm.addEventListener("submit", handleRenameWorkspace);
+    els.renameWorkspaceName.addEventListener("input", () => {
+      setMessage(els.renameWorkspaceMessage, "", null);
+    });
+    els.cancelRenameWorkspaceBtn.addEventListener("click", closeRenameWorkspaceForm);
+    els.deleteWorkspaceForm.addEventListener("submit", handleDeleteWorkspace);
+    els.deleteWorkspaceDestination.addEventListener("change", () => {
+      setMessage(els.deleteWorkspaceMessage, "", null);
+    });
+    els.cancelDeleteWorkspaceBtn.addEventListener("click", closeDeleteWorkspaceForm);
     els.toggleLicenseBtn.addEventListener("click", toggleLicensePanel);
     els.verifyLicenseBtn.addEventListener("click", handleVerifyLicense);
     els.licenseKeyInput.addEventListener("keydown", (event) => {

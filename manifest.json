@@ -4,13 +4,14 @@
   "version": "1.0.0",
   "description": "Save reusable context profiles and inject them into ChatGPT, Claude, and Gemini. Bridge conversations between AI platforms locally.",
   "permissions": [
-    "storage",
-    "activeTab"
+    "storage"
   ],
   "host_permissions": [
     "https://chatgpt.com/*",
     "https://claude.ai/*",
-    "https://gemini.google.com/*"
+    "https://gemini.google.com/*",
+    "https://api.gumroad.com/*",
+    "https://api.lemonsqueezy.com/*"
   ],
   "action": {
     "default_popup": "popup.html",
@@ -36,6 +37,7 @@
         "https://gemini.google.com/*"
       ],
       "js": [
+        "config.js",
         "content.js"
       ],
       "css": [

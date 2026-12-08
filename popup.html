@@ -36,6 +36,17 @@
           <input type="hidden" id="profile-id" value="">
 
           <div class="field">
+            <label class="field-label" for="profile-workspace">Workspace</label>
+            <select
+              class="field-input field-select"
+              id="profile-workspace"
+              required
+            >
+              <!-- Workspaces rendered by popup.js -->
+            </select>
+          </div>
+
+          <div class="field">
             <label class="field-label" for="profile-title">Profile title</label>
             <input
               class="field-input"
@@ -82,8 +93,8 @@
           </svg>
         </div>
         <div class="upgrade-banner-body">
-          <p class="upgrade-banner-title">Free plan limit reached</p>
-          <p class="upgrade-banner-text">You can save up to 3 profiles on the free plan. Upgrade to Pro for unlimited profiles and Chat Bridge.</p>
+          <p class="upgrade-banner-title" id="upgrade-banner-title">Free plan limit reached</p>
+          <p class="upgrade-banner-text" id="upgrade-banner-text">You can save up to 3 profiles on the free plan. Upgrade for &#8377;1 to unlock unlimited profiles and Bridge Chat.</p>
         </div>
         <button type="button" class="upgrade-banner-close" id="dismiss-banner-btn" aria-label="Dismiss upgrade message">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -101,6 +112,99 @@
           <span class="profile-count" id="profile-count">0</span>
         </div>
 
+        <div class="workspace-bar">
+          <div
+            class="workspace-chips"
+            id="workspace-chips"
+            role="group"
+            aria-label="Filter profiles by workspace"
+          >
+            <!-- Workspace chips rendered by popup.js -->
+          </div>
+          <p class="form-message" id="workspace-message" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="workspace-manage" id="workspace-manage" hidden>
+          <p class="workspace-manage-name" id="workspace-manage-name"></p>
+          <div class="workspace-manage-actions">
+            <button type="button" class="link-btn" id="rename-workspace-btn">Rename</button>
+            <button type="button" class="link-btn link-btn-danger" id="delete-workspace-btn">Delete</button>
+          </div>
+        </div>
+
+        <form class="workspace-form" id="rename-workspace-form" hidden novalidate>
+          <div class="field">
+            <label class="field-label" for="rename-workspace-name">Rename workspace</label>
+            <input
+              class="field-input"
+              id="rename-workspace-name"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <p class="form-message" id="rename-workspace-message" role="status" aria-live="polite"></p>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="cancel-rename-workspace-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save name</button>
+          </div>
+        </form>
+
+        <form class="workspace-form" id="delete-workspace-form" hidden novalidate>
+          <p class="workspace-delete-text" id="delete-workspace-text"></p>
+
+          <div class="field">
+            <label class="field-label" for="delete-workspace-destination">Move profiles to</label>
+            <select class="field-input field-select" id="delete-workspace-destination" required>
+              <!-- Other workspaces rendered by popup.js -->
+            </select>
+          </div>
+
+          <p class="form-message" id="delete-workspace-message" role="status" aria-live="polite"></p>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="cancel-delete-workspace-btn">Cancel</button>
+            <button type="submit" class="btn btn-danger">Move and delete</button>
+          </div>
+        </form>
+
+        <form class="workspace-form" id="workspace-form" hidden novalidate>
+          <div class="field">
+            <label class="field-label" for="workspace-name">Workspace name</label>
+            <input
+              class="field-input"
+              id="workspace-name"
+              type="text"
+              maxlength="40"
+              placeholder="e.g., Acme Corp"
+              autocomplete="off"
+              required
+            >
+          </div>
+
+          <div class="field">
+            <span class="field-label" id="workspace-color-label">Color</span>
+            <div
+              class="color-swatches"
+              id="color-swatches"
+              role="group"
+              aria-labelledby="workspace-color-label"
+            >
+              <!-- Palette rendered by popup.js -->
+            </div>
+          </div>
+
+          <p class="form-message" id="workspace-form-message" role="status" aria-live="polite"></p>
+
+          <div class="form-actions">
+            <button type="button" class="btn btn-ghost" id="cancel-workspace-btn">Cancel</button>
+            <button type="submit" class="btn btn-primary" id="save-workspace-btn">Create workspace</button>
+          </div>
+        </form>
+
         <div class="profile-list" id="profile-list" aria-live="polite">
           <!-- Profiles rendered by popup.js -->
         </div>
@@ -112,8 +216,8 @@
               <rect x="3.5" y="4.5" width="17" height="15" rx="3" stroke="currentColor" stroke-width="1.5"/>
             </svg>
           </div>
-          <p class="empty-state-title">No profiles yet</p>
-          <p class="empty-state-text">Save your first context profile above. It will appear here and in the in-page toolbar.</p>
+          <p class="empty-state-title" id="empty-state-title">No profiles yet</p>
+          <p class="empty-state-text" id="empty-state-text">Save your first context profile above. It will appear here and in the in-page toolbar.</p>
         </div>
       </section>
     </main>
@@ -139,6 +243,7 @@
           >
           <button type="button" class="btn btn-secondary" id="verify-license-btn">Verify</button>
         </div>
+        <p class="license-hint">Your license key is issued by the checkout provider after your &#8377;1 purchase.</p>
         <p class="license-message" id="license-message" role="status" aria-live="polite"></p>
       </div>
 
@@ -150,13 +255,14 @@
         rel="noopener noreferrer"
       >
         <span class="btn-icon" aria-hidden="true">✦</span>
-        <span>Upgrade to Pro ($4.99)</span>
+        <span>Unlock Pro (&#8377;1)</span>
       </a>
 
       <p class="footer-note">All data stays local in your browser. No accounts, no tracking.</p>
     </footer>
   </div>
 
+  <script src="config.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
