@@ -40,6 +40,9 @@
 
   const CONFIG = {
     CHECKOUT_URL: SHARED_CONFIG.CHECKOUT_URL || "https://your-store.gumroad.com/l/contextbridge-ai-pro",
+    PAYMENTS_MODE: SHARED_CONFIG.PAYMENTS_MODE || "legacy",
+    RAZORPAY_PAYMENT_LINK: SHARED_CONFIG.RAZORPAY_PAYMENT_LINK || "",
+    LICENSE_SERVICE_URL: SHARED_CONFIG.LICENSE_SERVICE_URL || "",
     MAX_FREE_PROFILES: SHARED_CONFIG.MAX_FREE_PROFILES || 3,
     MAX_FREE_WORKSPACES: SHARED_CONFIG.MAX_FREE_WORKSPACES || 1,
     STORAGE_KEYS: SHARED_CONFIG.STORAGE_KEYS || {
@@ -54,7 +57,16 @@
     GUMROAD_PRODUCT_ID: SHARED_CONFIG.GUMROAD_PRODUCT_ID || "YOUR_GUMROAD_PRODUCT_ID",
     LEMONSQUEEZY_PRODUCT_ID: SHARED_CONFIG.LEMONSQUEEZY_PRODUCT_ID || "YOUR_LEMONSQUEEZY_PRODUCT_ID",
     LICENSE_VERIFY_TIMEOUT_MS: SHARED_CONFIG.LICENSE_VERIFY_TIMEOUT_MS || 12000,
+    ML: SHARED_CONFIG.ML || {
+      DEFAULT_RUNTIME: "heuristic",
+      DEFAULT_CLOUD_PROVIDER: "gemini"
+    },
     PRICE_LABEL
+  };
+
+  const CLOUD_PERMISSION_ORIGINS = {
+    gemini: "https://generativelanguage.googleapis.com/*",
+    openai: "https://api.openai.com/*"
   };
 
   const UPGRADE_COPY = {
@@ -134,7 +146,19 @@
     licenseKeyInput: document.getElementById("license-key-input"),
     verifyLicenseBtn: document.getElementById("verify-license-btn"),
     licenseMessage: document.getElementById("license-message"),
-    upgradeBtn: document.getElementById("upgrade-btn")
+    licenseHint: document.getElementById("license-hint"),
+    upgradeBtn: document.getElementById("upgrade-btn"),
+    toggleMlBtn: document.getElementById("toggle-ml-btn"),
+    mlPanel: document.getElementById("ml-panel"),
+    mlRuntime: document.getElementById("ml-runtime"),
+    mlCloudFields: document.getElementById("ml-cloud-fields"),
+    mlCloudProvider: document.getElementById("ml-cloud-provider"),
+    mlApiKey: document.getElementById("ml-api-key"),
+    mlRememberKey: document.getElementById("ml-remember-key"),
+    mlConsent: document.getElementById("ml-consent"),
+    mlMessage: document.getElementById("ml-message"),
+    saveMlSettingsBtn: document.getElementById("save-ml-settings-btn"),
+    clearMlCacheBtn: document.getElementById("clear-ml-cache-btn")
   };
 
   // ============================================================
@@ -368,7 +392,7 @@
       return { valid: false, message: "Please enter the license key from your purchase." };
     }
 
-    const provider = String(CONFIG.LICENSE_PROVIDER || "").toLowerCase();
+    const provider = getActiveLicenseProvider();
 
     if (provider === "gumroad") {
       return verifyGumroadLicense(trimmedKey);
@@ -378,6 +402,10 @@
       return verifyLemonSqueezyLicense(trimmedKey);
     }
 
+    if (provider === "razorpay") {
+      return verifyRazorpayLicense(trimmedKey);
+    }
+
     return {
       valid: false,
       message: "License verification is not configured. Set LICENSE_PROVIDER in config.js."
@@ -385,7 +413,109 @@
   }
 
   function isPlaceholder(value) {
-    return !value || String(value).indexOf("YOUR_") === 0;
+    return !value || String(value).indexOf("YOUR_") !== -1;
+  }
+
+  function isPlaceholderUrl(value) {
+    return !value || String(value).indexOf("YOUR_") !== -1 || String(value).indexOf("YOUR-") !== -1;
+  }
+
+  function originPattern(url) {
+    try {
+      return new URL(url).origin + "/*";
+    } catch (error) {
+      return "";
+    }
+  }
+
+  function requestOriginPermission(origin) {
+    return new Promise((resolve) => {
+      if (!origin) {
+        resolve(false);
+        return;
+      }
+      if (!chrome.permissions || !chrome.permissions.request) {
+        resolve(true);
+        return;
+      }
+      // Call request() directly from the click handler so Chrome keeps the user
+      // gesture. It resolves true without a prompt when already granted.
+      try {
+        chrome.permissions.request({ origins: [origin] }, (granted) => {
+          resolve(Boolean(granted) && !chrome.runtime.lastError);
+        });
+      } catch (error) {
+        resolve(false);
+      }
+    });
+  }
+
+  function getPaymentUrl() {
+    if (CONFIG.PAYMENTS_MODE === "razorpay" && !isPlaceholderUrl(CONFIG.RAZORPAY_PAYMENT_LINK)) {
+      return CONFIG.RAZORPAY_PAYMENT_LINK;
+    }
+    return CONFIG.CHECKOUT_URL;
+  }
+
+  function getActiveLicenseProvider() {
+    if (CONFIG.PAYMENTS_MODE === "razorpay") return "razorpay";
+    return String(CONFIG.LICENSE_PROVIDER || "").toLowerCase();
+  }
+
+  function renderLicenseHint() {
+    if (!els.licenseHint) return;
+    if (getActiveLicenseProvider() === "razorpay") {
+      els.licenseHint.textContent =
+        "Pay through Razorpay, then copy the license key shown on the success page and verify it here.";
+      return;
+    }
+    els.licenseHint.textContent =
+      "Your license key is issued by the checkout provider after your " + CONFIG.PRICE_LABEL + " purchase.";
+  }
+
+  async function verifyRazorpayLicense(licenseKey) {
+    if (isPlaceholderUrl(CONFIG.LICENSE_SERVICE_URL)) {
+      return {
+        valid: false,
+        message: "License verification is not configured. Set LICENSE_SERVICE_URL in config.js."
+      };
+    }
+
+    const origin = originPattern(CONFIG.LICENSE_SERVICE_URL);
+    const permissionGranted = await requestOriginPermission(origin);
+    if (!permissionGranted) {
+      return {
+        valid: false,
+        message: "Access to the license service was blocked. Allow it to verify your purchase."
+      };
+    }
+
+    try {
+      const url = String(CONFIG.LICENSE_SERVICE_URL).replace(/\/+$/, "") + "/license/verify";
+      const data = await fetchJsonWithTimeout(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ key: licenseKey })
+      });
+
+      if (!data) {
+        return { valid: false, message: "Could not verify your license right now. Please try again." };
+      }
+
+      if (data.valid === true) {
+        return { valid: true, message: data.message || "Purchase verified. Pro unlocked." };
+      }
+
+      return { valid: false, message: data.message || "This license key is invalid." };
+    } catch (error) {
+      console.error("[ContextBridge] Razorpay license verification error:", error);
+      return {
+        valid: false,
+        message: error && error.name === "AbortError"
+          ? "License verification timed out. Please try again."
+          : "Could not verify your license. Check your connection and try again."
+      };
+    }
   }
 
   async function fetchJsonWithTimeout(url, options) {
@@ -537,10 +667,12 @@
       els.upgradeBtn.innerHTML =
         '<span class="btn-icon" aria-hidden="true">\u2726</span>' +
         '<span>Unlock Pro (' + CONFIG.PRICE_LABEL + ')</span>';
-      els.upgradeBtn.href = CONFIG.CHECKOUT_URL;
+      els.upgradeBtn.href = getPaymentUrl();
       els.upgradeBtn.removeAttribute("aria-disabled");
       els.upgradeBtn.tabIndex = 0;
     }
+
+    renderLicenseHint();
   }
 
   function createWorkspaceChip(workspace, isActive) {
@@ -1332,6 +1464,142 @@
   }
 
   // ============================================================
+  // SMART FEATURES (ML)
+  // ============================================================
+  function sendRuntimeMessage(message) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(message, (response) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, message: "Smart features are unavailable right now." });
+            return;
+          }
+          resolve(response || { ok: false, message: "No response from the smart-feature service." });
+        });
+      } catch (error) {
+        resolve({ ok: false, message: "Smart features are unavailable right now." });
+      }
+    });
+  }
+
+  function toggleMlPanel() {
+    const isHidden = els.mlPanel.hidden;
+    els.mlPanel.hidden = !isHidden;
+    els.toggleMlBtn.setAttribute("aria-expanded", String(isHidden));
+    if (isHidden) {
+      loadMlSettings();
+    }
+  }
+
+  function updateMlRuntimeVisibility() {
+    const isCloud = els.mlRuntime.value === "cloud";
+    els.mlCloudFields.hidden = !isCloud;
+    els.mlCloudProvider.disabled = !isCloud;
+  }
+
+  function describeMlCapabilities(caps) {
+    if (!caps || caps.ok === false) {
+      return caps && caps.message ? caps.message : "Could not read smart-feature settings.";
+    }
+    if (!caps.pro) {
+      return "Smart features are included in Pro. Save settings now and they apply after you unlock.";
+    }
+    switch (caps.runtime) {
+      case "off":
+        return "Smart features are off.";
+      case "ondevice":
+        return caps.builtInAI && caps.builtInAI.available
+          ? "On-device mode: Chrome's built-in AI is ready. Falls back to local heuristics."
+          : "On-device mode: " + ((caps.builtInAI && caps.builtInAI.reason) ||
+            "Chrome's built-in AI is unavailable, so local heuristics will be used.");
+      case "cloud":
+        if (!caps.cloudConsent) return "Cloud mode needs consent before it can send text.";
+        if (!caps.hasApiKey) return "Cloud mode needs an API key. Local heuristics are used until then.";
+        if (!caps.hostPermission) return "Cloud mode needs permission for the provider origin.";
+        return "Cloud mode is ready. " + (caps.cloudProvider === "openai" ? "OpenAI" : "Gemini") +
+          " handles summaries and search; local fallback stays available.";
+      default:
+        return "Local heuristics run on this device with no network calls.";
+    }
+  }
+
+  async function loadMlSettings() {
+    const caps = await sendRuntimeMessage({ action: "ml:getCapabilities" });
+    if (caps && caps.ok !== false) {
+      els.mlRuntime.value = caps.runtime || CONFIG.ML.DEFAULT_RUNTIME || "heuristic";
+      els.mlCloudProvider.value = caps.cloudProvider === "openai" ? "openai" : "gemini";
+      els.mlConsent.checked = Boolean(caps.cloudConsent);
+      els.mlRememberKey.checked = Boolean(caps.rememberApiKey);
+    }
+    updateMlRuntimeVisibility();
+    setMessage(els.mlMessage, describeMlCapabilities(caps), caps && caps.ok === false ? "error" : null);
+  }
+
+  async function handleSaveMlSettings() {
+    const runtime = els.mlRuntime.value || "heuristic";
+    const cloudProvider = els.mlCloudProvider.value === "openai" ? "openai" : "gemini";
+    const apiKey = String(els.mlApiKey.value || "").trim();
+    const rememberApiKey = els.mlRememberKey.checked;
+    const cloudConsent = els.mlConsent.checked;
+
+    setMessage(els.mlMessage, "", null);
+
+    if (runtime === "cloud") {
+      if (!cloudConsent) {
+        setMessage(els.mlMessage, "Confirm what leaves your device before saving cloud mode.", "error");
+        return;
+      }
+      const origin = CLOUD_PERMISSION_ORIGINS[cloudProvider];
+      const granted = await requestOriginPermission(origin);
+      if (!granted) {
+        setMessage(els.mlMessage, "Permission for the cloud provider origin was not granted.", "error");
+        return;
+      }
+    }
+
+    els.saveMlSettingsBtn.disabled = true;
+    els.saveMlSettingsBtn.textContent = "Saving...";
+    try {
+      const result = await sendRuntimeMessage({
+        action: "ml:saveSettings",
+        settings: {
+          runtime: runtime,
+          cloudProvider: cloudProvider,
+          apiKey: apiKey,
+          rememberApiKey: rememberApiKey,
+          cloudConsent: cloudConsent
+        }
+      });
+
+      if (!result || result.ok === false) {
+        setMessage(els.mlMessage, (result && result.message) || "Could not save smart-feature settings.", "error");
+        return;
+      }
+
+      els.mlApiKey.value = "";
+      setMessage(els.mlMessage, describeMlCapabilities(result), "success");
+      updateMlRuntimeVisibility();
+    } finally {
+      els.saveMlSettingsBtn.disabled = false;
+      els.saveMlSettingsBtn.textContent = "Save smart settings";
+    }
+  }
+
+  async function handleClearMlCache() {
+    els.clearMlCacheBtn.disabled = true;
+    try {
+      const result = await sendRuntimeMessage({ action: "ml:clearCache" });
+      setMessage(
+        els.mlMessage,
+        result && result.ok !== false ? "Summary and embedding cache cleared." : "Could not clear the cache.",
+        result && result.ok !== false ? "success" : "error"
+      );
+    } finally {
+      els.clearMlCacheBtn.disabled = false;
+    }
+  }
+
+  // ============================================================
   // INITIALIZATION
   // ============================================================
   async function loadState() {
@@ -1415,6 +1683,10 @@
         handleVerifyLicense();
       }
     });
+    els.toggleMlBtn.addEventListener("click", toggleMlPanel);
+    els.mlRuntime.addEventListener("change", updateMlRuntimeVisibility);
+    els.saveMlSettingsBtn.addEventListener("click", handleSaveMlSettings);
+    els.clearMlCacheBtn.addEventListener("click", handleClearMlCache);
   }
 
   async function init() {

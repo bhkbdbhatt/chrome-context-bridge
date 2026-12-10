@@ -937,6 +937,49 @@ a:focus-visible {
   color: var(--accent-strong);
 }
 
+/* ============ Smart features ============ */
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ml-cloud-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ml-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--text-soft);
+  cursor: pointer;
+}
+
+.ml-check input {
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ml-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ml-actions .btn {
+  padding: 8px 12px;
+  font-size: 11px;
+}
+
 /* ============ Upgrade Button ============ */
 .btn-upgrade {
   width: 100%;

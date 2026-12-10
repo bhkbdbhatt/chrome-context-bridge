@@ -13,6 +13,14 @@
     "https://api.gumroad.com/*",
     "https://api.lemonsqueezy.com/*"
   ],
+  "optional_host_permissions": [
+    "https://generativelanguage.googleapis.com/*",
+    "https://api.openai.com/*",
+    "https://*.workers.dev/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "ContextBridge AI",
@@ -38,6 +46,7 @@
       ],
       "js": [
         "config.js",
+        "ml-core.js",
         "content.js"
       ],
       "css": [

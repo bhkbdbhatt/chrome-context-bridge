@@ -225,9 +225,69 @@
     <footer class="app-footer">
       <div class="footer-top">
         <p class="plan-status" id="plan-status">Free Plan: <strong id="plan-usage">0/3 Profiles</strong></p>
-        <button type="button" class="link-btn" id="toggle-license-btn" aria-expanded="false" aria-controls="license-panel">
-          Have a license key?
-        </button>
+        <div class="footer-links">
+          <button type="button" class="link-btn" id="toggle-ml-btn" aria-expanded="false" aria-controls="ml-panel">
+            Smart features
+          </button>
+          <button type="button" class="link-btn" id="toggle-license-btn" aria-expanded="false" aria-controls="license-panel">
+            Have a license key?
+          </button>
+        </div>
+      </div>
+
+      <div class="license-panel" id="ml-panel" hidden>
+        <div class="field">
+          <label class="field-label" for="ml-runtime">Smart features</label>
+          <select class="field-input field-select" id="ml-runtime">
+            <option value="off">Off</option>
+            <option value="heuristic">Local heuristics (no network)</option>
+            <option value="ondevice">On-device model (Chrome built-in AI)</option>
+            <option value="cloud">Cloud model (your API key)</option>
+          </select>
+        </div>
+
+        <div class="ml-cloud-fields" id="ml-cloud-fields" hidden>
+          <div class="field">
+            <label class="field-label" for="ml-cloud-provider">Cloud provider</label>
+            <select class="field-input field-select" id="ml-cloud-provider">
+              <option value="gemini">Google Gemini</option>
+              <option value="openai">OpenAI</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label class="field-label" for="ml-api-key">API key</label>
+            <input
+              class="field-input"
+              id="ml-api-key"
+              type="password"
+              placeholder="Paste your provider API key"
+              autocomplete="off"
+              spellcheck="false"
+            >
+          </div>
+
+          <label class="ml-check" for="ml-remember-key">
+            <input type="checkbox" id="ml-remember-key">
+            <span>Remember the key on this device</span>
+          </label>
+
+          <label class="ml-check" for="ml-consent">
+            <input type="checkbox" id="ml-consent">
+            <span>I understand the selected profile text and conversation transcript are sent to the provider.</span>
+          </label>
+        </div>
+
+        <div class="ml-actions">
+          <button type="button" class="btn btn-ghost" id="clear-ml-cache-btn">Clear cache</button>
+          <button type="button" class="btn btn-secondary" id="save-ml-settings-btn">Save smart settings</button>
+        </div>
+
+        <p class="license-hint">
+          Smart features are included in Pro and fall back to local heuristics when a model is unavailable.
+          Results may be cached to avoid repeat requests.
+        </p>
+        <p class="license-message" id="ml-message" role="status" aria-live="polite"></p>
       </div>
 
       <div class="license-panel" id="license-panel" hidden>
@@ -243,7 +303,7 @@
           >
           <button type="button" class="btn btn-secondary" id="verify-license-btn">Verify</button>
         </div>
-        <p class="license-hint">Your license key is issued by the checkout provider after your &#8377;1 purchase.</p>
+        <p class="license-hint" id="license-hint">Your license key is issued by the checkout provider after your &#8377;1 purchase.</p>
         <p class="license-message" id="license-message" role="status" aria-live="polite"></p>
       </div>
 

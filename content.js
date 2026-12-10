@@ -39,6 +39,13 @@
 
   const BRIDGE_PRICE_LABEL = (SHARED_CONFIG.PRICE && SHARED_CONFIG.PRICE.label) || "\u20B91";
   const CHECKOUT_URL = SHARED_CONFIG.CHECKOUT_URL || "";
+  const PAYMENTS_MODE = SHARED_CONFIG.PAYMENTS_MODE || "legacy";
+  const RAZORPAY_PAYMENT_LINK = SHARED_CONFIG.RAZORPAY_PAYMENT_LINK || "";
+  const PAYMENT_URL = PAYMENTS_MODE === "razorpay" &&
+    RAZORPAY_PAYMENT_LINK &&
+    RAZORPAY_PAYMENT_LINK.indexOf("YOUR_") === -1
+    ? RAZORPAY_PAYMENT_LINK
+    : CHECKOUT_URL;
 
   const HOST = window.location.hostname;
   const PLATFORM = detectPlatform(HOST);
@@ -115,7 +122,23 @@
     refreshTimer: null,
     popoverOpen: false,
     popoverWorkspaceFilter: ALL_WORKSPACES,
-    lastProfileId: null
+    lastProfileId: null,
+    mlRuntime: "heuristic",
+    mlPro: false,
+    mlCapabilities: null,
+    searchQuery: "",
+    searchResultIds: null,
+    searchMode: "",
+    searchWarning: "",
+    searchTimer: null,
+    searchRequestId: 0,
+    handoffSummary: "",
+    handoffSummaryMode: "",
+    handoffSummaryLoading: false,
+    handoffSummaryWarning: "",
+    handoffSummaryProfileId: "",
+    handoffSummaryRequestId: 0,
+    handoffSuggestion: null
   };
 
   // ============================================================
@@ -258,6 +281,186 @@
         positionPopover();
       }
     });
+  }
+
+  // ============================================================
+  // SMART FEATURES (ML BROKER)
+  // ============================================================
+  function sendBridgeMessage(message) {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(message, (response) => {
+          if (chrome.runtime.lastError) {
+            resolve({ ok: false, message: "Smart features are unavailable right now." });
+            return;
+          }
+          resolve(response || { ok: false, message: "No response from the smart-feature service." });
+        });
+      } catch (error) {
+        resolve({ ok: false, message: "Smart features are unavailable right now." });
+      }
+    });
+  }
+
+  async function refreshMlCapabilities() {
+    const caps = await sendBridgeMessage({ action: "ml:getCapabilities" });
+    if (caps && caps.ok) {
+      state.mlRuntime = caps.runtime || "heuristic";
+      state.mlPro = Boolean(caps.pro);
+      state.mlCapabilities = caps;
+    }
+    return caps;
+  }
+
+  function sliceText(text, maxLength) {
+    const value = String(text || "");
+    if (value.length <= maxLength) return value;
+    return value.slice(0, maxLength);
+  }
+
+  function transcriptToText(transcript) {
+    const messages = transcript && Array.isArray(transcript.messages) ? transcript.messages : [];
+    return messages.map((message) => message.role + ":\n" + message.text).join("\n\n");
+  }
+
+  function localSearchIds(query) {
+    const ML = globalThis.ContextBridgeML;
+    if (ML && typeof ML.scoreProfiles === "function") {
+      try {
+        return ML.scoreProfiles(query, state.profiles, { useEmbeddings: true })
+          .filter((item) => item.score > 0.03)
+          .map((item) => item.id);
+      } catch (error) {
+        // Fall through to the plain keyword scan below.
+      }
+    }
+    const needle = String(query || "").toLowerCase();
+    return state.profiles
+      .filter((profile) => ((profile.title || "") + " " + (profile.context || "")).toLowerCase().indexOf(needle) !== -1)
+      .map((profile) => profile.id);
+  }
+
+  function scheduleProfileSearch(rawQuery) {
+    state.searchQuery = String(rawQuery || "");
+    state.searchResultIds = null;
+    state.searchMode = "";
+    state.searchWarning = "";
+
+    if (state.searchTimer) {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = null;
+    }
+
+    const query = state.searchQuery.trim();
+    if (query.length < 2) {
+      state.searchRequestId += 1;
+      renderPopoverContent();
+      return;
+    }
+
+    const requestId = ++state.searchRequestId;
+    renderPopoverContent();
+
+    state.searchTimer = setTimeout(async () => {
+      const response = await sendBridgeMessage({
+        action: "ml:search",
+        query: query,
+        profiles: state.profiles
+      });
+
+      if (requestId !== state.searchRequestId) return;
+
+      if (response && response.ok && Array.isArray(response.ids)) {
+        state.searchResultIds = response.ids;
+        state.searchMode = response.mode || "local";
+        state.searchWarning = response.warning || "";
+      } else {
+        state.searchResultIds = localSearchIds(query);
+        state.searchMode = "local-fallback";
+        state.searchWarning = (response && response.message) || "";
+      }
+
+      if (state.popoverOpen) {
+        renderPopoverContent();
+        positionPopover();
+      }
+    }, 180);
+  }
+
+  function localExtractiveSummary(text) {
+    const ML = globalThis.ContextBridgeML;
+    if (ML && typeof ML.extractiveSummary === "function") {
+      try {
+        return ML.extractiveSummary(text, { maxPoints: 10, maxChars: 1600 });
+      } catch (error) {
+        // Fall through to the inline summary below.
+      }
+    }
+    const sentences = String(text || "")
+      .split(/(?<=[.!?])\s+|\n+/)
+      .map((sentence) => sentence.trim())
+      .filter((sentence) => sentence.length >= 24)
+      .slice(0, 8);
+    if (sentences.length === 0) {
+      return "The conversation did not contain enough text for a local summary.";
+    }
+    return "**Current state**\n" + sentences.map((sentence) => "- " + truncateText(sentence, 240)).join("\n");
+  }
+
+  async function requestHandoffSummary(transcript, profile, onUpdate) {
+    const text = transcriptToText(transcript);
+    const requestId = ++state.handoffSummaryRequestId;
+    if (!text.trim()) {
+      state.handoffSummaryLoading = false;
+      if (onUpdate) onUpdate();
+      return;
+    }
+
+    state.handoffSummaryLoading = true;
+    state.handoffSummary = "";
+    state.handoffSummaryMode = "";
+    state.handoffSummaryWarning = "";
+    state.handoffSummaryProfileId = profile ? profile.id : "";
+    if (onUpdate) onUpdate();
+
+    const response = await sendBridgeMessage({
+      action: "ml:summarize",
+      transcriptText: sliceText(text, 120000),
+      profileContext: profile ? profile.context : ""
+    });
+
+    // A newer request (dialog reopened or the selection changed) wins.
+    if (requestId !== state.handoffSummaryRequestId) return;
+
+    state.handoffSummaryLoading = false;
+    if (response && response.ok && response.text) {
+      state.handoffSummary = String(response.text);
+      state.handoffSummaryMode = response.mode || "heuristic";
+      state.handoffSummaryWarning = response.warning || "";
+    } else {
+      state.handoffSummary = localExtractiveSummary(text);
+      state.handoffSummaryMode = "local-fallback";
+      state.handoffSummaryWarning = (response && response.message) || "";
+    }
+    if (onUpdate) onUpdate();
+  }
+
+  async function requestHandoffWorkspaceSuggestion(transcript, onUpdate) {
+    const text = transcriptToText(transcript);
+    if (text.trim().length < 24 || state.workspaces.length < 2) return;
+
+    const response = await sendBridgeMessage({
+      action: "ml:suggestWorkspace",
+      text: sliceText(text, 16000),
+      workspaces: state.workspaces.map((workspace) => ({ id: workspace.id, name: workspace.name })),
+      profiles: state.profiles
+    });
+
+    if (response && response.ok && response.suggestion) {
+      state.handoffSuggestion = response.suggestion;
+      state.handoffSuggestion.mode = response.mode || "heuristic";
+      if (onUpdate) onUpdate();
+    }
   }
 
   // ============================================================
@@ -439,8 +642,18 @@
 
   async function openPopover() {
     await loadData();
+    await refreshMlCapabilities();
     closePopover();
     state.popoverWorkspaceFilter = ALL_WORKSPACES;
+    state.searchQuery = "";
+    state.searchResultIds = null;
+    state.searchMode = "";
+    state.searchWarning = "";
+    state.searchRequestId += 1;
+    if (state.searchTimer) {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = null;
+    }
 
     const popover = document.createElement("div");
     popover.id = "cb-ai-popover";
@@ -481,6 +694,20 @@
     header.appendChild(titleWrap);
     header.appendChild(closeBtn);
 
+    const searchWrap = document.createElement("div");
+    searchWrap.className = "cb-ai-search-wrap";
+    searchWrap.hidden = state.profiles.length === 0;
+
+    const searchInput = document.createElement("input");
+    searchInput.type = "search";
+    searchInput.className = "cb-ai-search-input";
+    searchInput.id = "cb-ai-profile-search";
+    searchInput.placeholder = "Search profiles by meaning";
+    searchInput.setAttribute("aria-label", "Search saved context profiles");
+    searchInput.setAttribute("autocomplete", "off");
+    searchInput.addEventListener("input", () => scheduleProfileSearch(searchInput.value));
+    searchWrap.appendChild(searchInput);
+
     const body = document.createElement("div");
     body.className = "cb-ai-popover-body";
     body.id = "cb-ai-popover-body";
@@ -490,6 +717,7 @@
     footer.textContent = "Manage profiles from the extension popup.";
 
     popover.appendChild(header);
+    popover.appendChild(searchWrap);
     popover.appendChild(body);
     popover.appendChild(footer);
 
@@ -675,6 +903,25 @@
     return groupEl;
   }
 
+  function describeSearchMode() {
+    switch (state.searchMode) {
+      case "cloud":
+        return "Semantic results from your cloud provider";
+      case "ondevice":
+        return "Semantic results on this device";
+      case "keyword":
+        return "Keyword results";
+      case "keyword-fallback":
+        return "Keyword results (cloud unavailable)";
+      case "local-fallback":
+        return "Local results";
+      case "heuristic":
+        return "Local results";
+      default:
+        return "Results";
+    }
+  }
+
   function renderPopoverContent() {
     const body = state.popoverEl ? state.popoverEl.querySelector("#cb-ai-popover-body") : null;
     if (!body) return;
@@ -696,6 +943,35 @@
 
     if (state.workspaces.length > WORKSPACE_FILTER_THRESHOLD) {
       body.appendChild(createWorkspaceFilter(filter));
+    }
+
+    const query = state.searchQuery.trim();
+    if (query.length >= 2) {
+      if (state.searchResultIds === null) {
+        body.appendChild(createEmptyState("Searching profiles...", "Ranking profiles on this device."));
+        return;
+      }
+
+      const byId = new Map(state.profiles.map((profile) => [profile.id, profile]));
+      const results = state.searchResultIds
+        .map((id) => byId.get(id))
+        .filter((profile) => profile && (filter === ALL_WORKSPACES || profile.workspaceId === filter));
+
+      const note = document.createElement("p");
+      note.className = "cb-ai-search-note";
+      note.textContent = describeSearchMode() +
+        (state.searchWarning ? " \u00b7 " + state.searchWarning : "");
+      body.appendChild(note);
+
+      if (results.length === 0) {
+        body.appendChild(
+          createEmptyState("No matching profiles", "Try a different phrase or clear the search.")
+        );
+        return;
+      }
+
+      body.appendChild(createProfileList(results, "Search results"));
+      return;
     }
 
     const visibleProfiles = filter === ALL_WORKSPACES
@@ -775,6 +1051,11 @@
     }
     state.popoverEl = null;
     state.popoverOpen = false;
+    if (state.searchTimer) {
+      clearTimeout(state.searchTimer);
+      state.searchTimer = null;
+    }
+    state.searchRequestId += 1;
 
     const contextBtn = state.toolbarEl ? state.toolbarEl.querySelector("#cb-ai-context-btn") : null;
     if (contextBtn) {
@@ -1065,6 +1346,7 @@
       return;
     }
 
+    await refreshMlCapabilities();
     showHandoffDialog(extractConversation());
   }
 
@@ -1312,6 +1594,8 @@
     const profile = opts.profile || null;
     const transcript = opts.transcript || null;
     const includeTranscript = Boolean(opts.includeTranscript);
+    const includeSummary = Boolean(opts.includeSummary);
+    const summaryText = includeSummary ? String(opts.summaryText || "").trim() : "";
     const date = opts.date instanceof Date ? opts.date : new Date();
     const platform = (transcript && transcript.platform) || getPlatformLabel();
     const messages = transcript && Array.isArray(transcript.messages) ? transcript.messages : [];
@@ -1325,6 +1609,12 @@
     lines.push("## Working context" + (profile ? " \u2014 " + profile.title : ""));
     lines.push(profile ? profile.context : "No saved context profile selected.");
     lines.push("");
+
+    if (summaryText) {
+      lines.push("## Summary");
+      lines.push(summaryText);
+      lines.push("");
+    }
 
     if (includeTranscript && messages.length > 0) {
       lines.push("## Conversation so far");
@@ -1391,8 +1681,8 @@
     unlockBtn.className = "cb-ai-btn cb-ai-btn-primary";
     unlockBtn.textContent = "Unlock for " + BRIDGE_PRICE_LABEL;
     unlockBtn.addEventListener("click", () => {
-      if (CHECKOUT_URL) {
-        window.open(CHECKOUT_URL, "_blank", "noopener,noreferrer");
+      if (PAYMENT_URL) {
+        window.open(PAYMENT_URL, "_blank", "noopener,noreferrer");
       }
       closeModal();
     });
@@ -1421,6 +1711,9 @@
   }
 
   function closeModal() {
+    // Invalidate any summary still in flight so it cannot write into a later dialog.
+    state.handoffSummaryRequestId += 1;
+    state.handoffSummaryLoading = false;
     if (state.modalEl && state.modalEl.parentNode) {
       state.modalEl.parentNode.removeChild(state.modalEl);
     }
@@ -1460,6 +1753,13 @@
 
   function showHandoffDialog(transcript) {
     closeModal();
+
+    state.handoffSummary = "";
+    state.handoffSummaryMode = "";
+    state.handoffSummaryLoading = false;
+    state.handoffSummaryWarning = "";
+    state.handoffSummaryProfileId = "";
+    state.handoffSuggestion = null;
 
     const safeTranscript = transcript && Array.isArray(transcript.messages)
       ? transcript
@@ -1567,6 +1867,37 @@
     toggleWrap.appendChild(transcriptToggle);
     toggleWrap.appendChild(toggleLabel);
 
+    // Local summaries are free and automatic; cloud summaries are opt-in per
+    // handoff so opening the dialog never sends a transcript to a provider.
+    let includeSummary = hasTranscript && state.mlRuntime !== "off" && state.mlRuntime !== "cloud";
+    const summaryToggle = document.createElement("input");
+    summaryToggle.type = "checkbox";
+    summaryToggle.className = "cb-ai-handoff-toggle-input";
+    summaryToggle.id = "cb-ai-handoff-summary";
+    summaryToggle.checked = includeSummary;
+    summaryToggle.disabled = !hasTranscript || state.mlRuntime === "off";
+
+    const summaryLabel = document.createElement("label");
+    summaryLabel.className = "cb-ai-handoff-toggle";
+    summaryLabel.setAttribute("for", summaryToggle.id);
+    if (state.mlRuntime === "off") {
+      summaryLabel.textContent = "Summary (smart features are off)";
+    } else if (state.mlRuntime === "cloud") {
+      summaryLabel.textContent = "Add a cloud summary (sends this conversation to your provider)";
+    } else {
+      summaryLabel.textContent = "Add a summary (local fallback if AI is off)";
+    }
+
+    const summaryToggleWrap = document.createElement("div");
+    summaryToggleWrap.className = "cb-ai-handoff-toggle-row";
+    summaryToggleWrap.appendChild(summaryToggle);
+    summaryToggleWrap.appendChild(summaryLabel);
+
+    const summaryStatus = document.createElement("p");
+    summaryStatus.className = "cb-ai-handoff-count";
+    summaryStatus.setAttribute("role", "status");
+    summaryStatus.setAttribute("aria-live", "polite");
+
     const count = document.createElement("p");
     count.className = "cb-ai-handoff-count";
     count.setAttribute("role", "status");
@@ -1585,9 +1916,63 @@
         workspace: getSelectedWorkspace(),
         profile: getSelectedProfile(),
         transcript: safeTranscript,
-        includeTranscript: includeTranscript
+        includeTranscript: includeTranscript,
+        includeSummary: includeSummary && Boolean(state.handoffSummary),
+        summaryText: state.handoffSummary
       });
     }
+
+    function updateSummaryStatus() {
+      if (state.mlRuntime === "off") {
+        summaryStatus.textContent = "Smart features are off. Enable them in the popup to add a summary.";
+        return;
+      }
+      if (!hasTranscript) {
+        summaryStatus.textContent = "No conversation messages to summarize.";
+        return;
+      }
+      if (!includeSummary) {
+        summaryStatus.textContent = state.mlRuntime === "cloud"
+          ? "Cloud summary is opt-in. Turn on the toggle to send this conversation to your provider."
+          : "";
+        return;
+      }
+      if (state.handoffSummaryLoading) {
+        summaryStatus.textContent = "Writing summary...";
+        return;
+      }
+      if (!state.handoffSummary) {
+        summaryStatus.textContent = "";
+        return;
+      }
+      const modeLabel = state.handoffSummaryMode === "cloud"
+        ? "cloud"
+        : state.handoffSummaryMode === "ondevice"
+          ? "on-device"
+          : state.handoffSummaryMode === "heuristic"
+            ? "local"
+            : "local fallback";
+      summaryStatus.textContent = "Summary ready (" + modeLabel + ")" +
+        (state.handoffSummaryWarning ? " \u2014 " + state.handoffSummaryWarning : "");
+    }
+
+    function afterSummaryUpdate() {
+      if (!document.body.contains(overlay)) return;
+      updateSummaryStatus();
+      updateCount();
+    }
+
+    summaryToggle.addEventListener("change", () => {
+      includeSummary = summaryToggle.checked;
+      if (includeSummary && hasTranscript) {
+        const selected = getSelectedProfile();
+        if (!state.handoffSummary || state.handoffSummaryProfileId !== (selected ? selected.id : "")) {
+          requestHandoffSummary(safeTranscript, selected, afterSummaryUpdate);
+        }
+      }
+      updateSummaryStatus();
+      updateCount();
+    });
 
     function updateCount() {
       const length = buildCurrentBrief().length;
@@ -1597,17 +1982,63 @@
         (isLarge ? " \u2014 large brief, some tools may truncate it." : "");
     }
 
+    function refreshSummaryForSelection() {
+      if (!includeSummary || !hasTranscript) return;
+      const selected = getSelectedProfile();
+      const selectedId = selected ? selected.id : "";
+      if (state.handoffSummary && state.handoffSummaryProfileId === selectedId) {
+        return;
+      }
+      if (state.handoffSummaryLoading && state.handoffSummaryProfileId === selectedId) {
+        return;
+      }
+      requestHandoffSummary(safeTranscript, selected, afterSummaryUpdate);
+    }
+
     workspaceSelect.addEventListener("change", () => {
       renderProfileOptions("");
+      refreshSummaryForSelection();
       updateCount();
     });
-    profileSelect.addEventListener("change", updateCount);
+    profileSelect.addEventListener("change", () => {
+      refreshSummaryForSelection();
+      updateCount();
+    });
+    updateSummaryStatus();
     updateCount();
 
     const hint = document.createElement("p");
     hint.className = "cb-ai-handoff-hint";
     hint.textContent = "No conversation messages were detected. The brief will include your working context only.";
     hint.hidden = hasTranscript;
+
+    const suggestion = document.createElement("p");
+    suggestion.className = "cb-ai-handoff-hint cb-ai-handoff-suggestion";
+    suggestion.hidden = true;
+
+    function afterSuggestionUpdate() {
+      if (!document.body.contains(overlay) || !state.handoffSuggestion) return;
+      const suggested = state.handoffSuggestion;
+      if (!state.workspaces.some((workspace) => workspace.id === suggested.workspaceId)) return;
+
+      suggestion.replaceChildren();
+      suggestion.hidden = false;
+      suggestion.appendChild(
+        document.createTextNode("Suggested workspace: " + suggested.name + " ")
+      );
+
+      const useBtn = document.createElement("button");
+      useBtn.type = "button";
+      useBtn.className = "cb-ai-handoff-suggestion-btn";
+      useBtn.textContent = "Use";
+      useBtn.addEventListener("click", () => {
+        workspaceSelect.value = suggested.workspaceId;
+        renderProfileOptions("");
+        updateCount();
+        suggestion.hidden = true;
+      });
+      suggestion.appendChild(useBtn);
+    }
 
     const actions = document.createElement("div");
     actions.className = "cb-ai-modal-actions cb-ai-handoff-actions";
@@ -1617,6 +2048,10 @@
     copyBriefBtn.className = "cb-ai-btn cb-ai-btn-primary";
     copyBriefBtn.textContent = "Copy brief";
     copyBriefBtn.addEventListener("click", async () => {
+      if (includeSummary && hasTranscript && state.handoffSummaryLoading) {
+        showToast("The summary is still being written. Try again in a moment.", "error");
+        return;
+      }
       const copied = await copyToClipboard(buildCurrentBrief());
       if (copied) {
         closeModal();
@@ -1663,8 +2098,11 @@
     modal.appendChild(createHandoffField("Workspace", workspaceSelect));
     modal.appendChild(createHandoffField("Context profile", profileSelect));
     modal.appendChild(toggleWrap);
+    modal.appendChild(summaryToggleWrap);
+    modal.appendChild(summaryStatus);
     modal.appendChild(hint);
     modal.appendChild(count);
+    modal.appendChild(suggestion);
     modal.appendChild(actions);
     overlay.appendChild(modal);
     document.body.appendChild(overlay);
@@ -1672,6 +2110,11 @@
     state.modalEl = overlay;
     copyBriefBtn.focus();
     document.addEventListener("keydown", handleModalKeydown, true);
+
+    if (includeSummary && hasTranscript) {
+      requestHandoffSummary(safeTranscript, getSelectedProfile(), afterSummaryUpdate);
+    }
+    requestHandoffWorkspaceSuggestion(safeTranscript, afterSuggestionUpdate);
   }
 
   // ============================================================
@@ -1822,6 +2265,7 @@
     if (PLATFORM === "unknown") return;
 
     await loadData();
+    await refreshMlCapabilities();
     listenForStorageChanges();
     listenForNavigation();
     startObserver();

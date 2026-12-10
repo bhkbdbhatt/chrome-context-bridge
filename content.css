@@ -224,6 +224,45 @@
   border-radius: 4px !important;
 }
 
+/* Profile search */
+#cb-ai-popover .cb-ai-search-wrap {
+  padding: 8px 10px 0 !important;
+}
+
+#cb-ai-popover .cb-ai-search-wrap[hidden] {
+  display: none !important;
+}
+
+#cb-ai-popover .cb-ai-search-input {
+  display: block !important;
+  width: 100% !important;
+  padding: 8px 10px !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  line-height: 1.3 !important;
+  color: #eef2f5 !important;
+  background: #1e2329 !important;
+  border: 1px solid #2d353f !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+}
+
+#cb-ai-popover .cb-ai-search-input::placeholder {
+  color: #7f8a96 !important;
+}
+
+#cb-ai-popover .cb-ai-search-input:focus-visible {
+  outline: 2px solid #5ee6b0 !important;
+  outline-offset: 1px !important;
+}
+
+#cb-ai-popover .cb-ai-search-note {
+  margin: 2px 4px 8px !important;
+  font-size: 10px !important;
+  line-height: 1.45 !important;
+  color: #8d99a5 !important;
+}
+
 /* Workspace filter + groups */
 #cb-ai-popover .cb-ai-workspace-filter {
   padding: 2px 2px 8px !important;
@@ -616,6 +655,33 @@
   color: #f2c46d !important;
   background: rgba(242, 196, 109, 0.08) !important;
   border-color: #4a4232 !important;
+}
+
+#cb-ai-modal-overlay .cb-ai-handoff-count:empty {
+  display: none !important;
+}
+
+#cb-ai-modal-overlay .cb-ai-handoff-suggestion {
+  color: #9fe8c9 !important;
+}
+
+#cb-ai-modal-overlay .cb-ai-handoff-suggestion-btn {
+  all: unset;
+  display: inline !important;
+  margin-left: 4px !important;
+  padding: 0 !important;
+  font-family: inherit !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  color: #5ee6b0 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px !important;
+  cursor: pointer !important;
+}
+
+#cb-ai-modal-overlay .cb-ai-handoff-suggestion-btn:focus-visible {
+  outline: 2px solid #5ee6b0 !important;
+  outline-offset: 2px !important;
 }
 
 #cb-ai-modal-overlay .cb-ai-handoff-actions {

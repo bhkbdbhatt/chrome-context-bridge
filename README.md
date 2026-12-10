@@ -6,8 +6,9 @@ ContextBridge AI is a local-first Manifest V3 Chrome extension for saving reusab
 
 - **Context profiles:** Save reusable personas/system prompts (title + instructions) in the extension popup.
 - **One-click injection:** Insert a saved profile into the active prompt input on supported AI sites.
-- **Bridge Chat (Pro, ₹1 one-time):** Extract the visible conversation, format it as a transcript, and copy it to your clipboard.
-- **Local-first:** Profiles and Pro status are stored in `chrome.storage.local`. There are no accounts, analytics, or project backend.
+- **Bridge Chat (Pro, ₹1 one-time):** Extract the visible conversation and copy a clean transcript or a structured handoff brief.
+- **Smart features (Pro, opt-in):** Semantic profile search, workspace suggestions, and an AI handoff summary, with a local heuristic fallback.
+- **Local-first by default:** Profiles, workspaces, settings, and Pro status stay in `chrome.storage.local`. There are no accounts or analytics. A small license service verifies Razorpay payments, and cloud AI runs only with your own key and explicit consent.
 
 ## Supported sites
 
@@ -38,25 +39,42 @@ Free plan: up to **3 profiles**. Pro: unlimited profiles plus Bridge Chat for a 
 3. Choose a profile. It is inserted into the active prompt input (with a clipboard fallback if insertion fails).
 
 ### Bridge a conversation (Pro)
-1. Pay ₹1 through the checkout link in the popup.
-2. The provider issues a license key. Paste it into **Have a license key?** and verify.
+1. Click **Unlock Pro (₹1)** and pay through the configured checkout (Razorpay Payment Link when enabled).
+2. After a Razorpay payment, the success page shows a license key once. Paste it into **Have a license key?** and verify.
 3. On a supported AI chat page, click **⇄ Bridge Chat**.
-4. The extension copies a formatted transcript to your clipboard.
+4. Choose the workspace and profile, then copy the handoff brief or the transcript only.
 5. Paste it into another AI to continue.
+
+### Smart features (Pro, optional)
+1. Open the popup footer and expand **Smart features**.
+2. Choose a runtime:
+   - **Local heuristics** — default, no network.
+   - **On-device model** — Chrome built-in AI when available.
+   - **Cloud model** — your own Gemini or OpenAI API key, with explicit consent.
+3. Cloud mode asks for permission for that provider's origin. Local fallbacks run automatically if a model is missing or a request fails.
+4. Use the popover search box or the handoff dialog's summary toggle to try each capability.
 
 ## Project structure
 
 ```text
 .
-├── manifest.json      # MV3 manifest, permissions, host/content script wiring
-├── config.js          # Shared pricing, checkout, and license-verification config
+├── manifest.json      # MV3 manifest, permissions, service worker, content scripts
+├── config.js          # Shared pricing, payments, storage, ML defaults
 ├── popup.html         # Popup UI markup
 ├── popup.css          # Popup styles
-├── popup.js           # Profile CRUD, storage, free-limit logic, license verification
-├── content.js         # In-page toolbar, context injection, Bridge Chat extraction/copy
+├── popup.js           # Profile/workspace CRUD, limits, license verification, settings
+├── background.js      # Service-worker broker for smart features and API keys
+├── ml-core.js         # Pure local tokenization, embeddings, ranking, extractive summary
+├── content.js         # In-page toolbar, injection, search, handoff dialog/extraction
 ├── content.css        # In-page UI styles (cb-ai-* prefixed)
 ├── icons/
 │   └── icon.svg       # Extension icon
+├── server/
+│   └── license-worker/ # Cloudflare Worker + KV Razorpay license service
+├── tests/
+│   └── ml-core.test.mjs
+├── docs/
+│   └── pricing/       # Razorpay fee/settlement model
 └── website/           # Static promotional landing page
     ├── index.html
     ├── styles.css
@@ -68,29 +86,50 @@ Free plan: up to **3 profiles**. Pro: unlimited profiles plus Bridge Chat for a 
 
 Declared in `manifest.json`:
 
-- `storage` — save profiles and Pro status locally (`chrome.storage.local`).
+- `storage` — save profiles, workspaces, settings, and Pro status locally.
 - Host permissions / content script matches: `chatgpt.com`, `claude.ai`, `gemini.google.com` — required to render the toolbar and read/insert chat content on those pages.
-- Host permissions for `api.gumroad.com` and `api.lemonsqueezy.com` — used only when a user verifies a purchase-issued license key.
+- Host permissions for `api.gumroad.com` and `api.lemonsqueezy.com` — used only when a user verifies a legacy license key.
+- Optional host permissions for `generativelanguage.googleapis.com`, `api.openai.com`, and the `workers.dev` license service — requested only when you enable cloud smart features or verify a Razorpay license.
 
-**Privacy model:** profile data and Pro status stay in the browser's local extension storage. The extension does not include analytics or a project-owned backend. The only network request is the license-verification call to the provider you configure, and it runs only when a user submits a key.
+**Privacy model:**
+
+- Profiles, workspaces, transcripts, and cached smart-feature output stay in extension storage.
+- The license service stores payment metadata and a **hashed** license key. It never stores profiles, prompts, or chat transcripts.
+- Cloud mode sends the selected profile text and transcript to your chosen provider. It requires an explicit consent checkbox and your own API key.
+- On-device mode uses Chrome's built-in AI when available; otherwise it uses local heuristics.
+- No analytics, accounts, sync, or server-side chat storage.
+
+See `CONSTRAINTS.md` for the enforced permission and network allow-list.
 
 ## Configuration (before publishing)
 
-### Checkout link
-Create the product in your checkout provider at a **one-time ₹1 (INR)** price, then set the link in `config.js`:
+### Payments
+`config.js` is the single source of truth. Keep legacy checkout until a live Razorpay test passes:
 
 ```js
 const config = {
+  PAYMENTS_MODE: "legacy",              // "legacy" or "razorpay"
   CHECKOUT_URL: "https://your-store.gumroad.com/l/contextbridge-ai-pro",
-  PRICE: { label: "₹1", amount: 1, currency: "INR", period: "one-time" },
-  // ...
+  RAZORPAY_PAYMENT_LINK: "https://rzp.io/l/YOUR_RAZORPAY_PAYMENT_LINK",
+  LICENSE_SERVICE_URL: "https://contextbridge-license.YOUR-SUBDOMAIN.workers.dev",
+  LICENSE_PROVIDER: "gumroad",          // used while PAYMENTS_MODE is "legacy"
+  PRICE: { label: "₹1", amount: 1, currency: "INR", period: "one-time" }
 };
 ```
 
-`config.js` is the single source of truth for the popup, the in-page paywall, and license verification. Also update the matching checkout placeholder in `website/index.html`.
+- **Legacy:** `popup.js` verifies Gumroad or Lemon Squeezy keys directly.
+- **Razorpay:** the popup opens the hosted Payment Link in a new tab; the Worker verifies the payment and issues a key; the popup calls `POST /license/verify`.
+- If you deploy the Worker on a custom domain instead of `workers.dev`, add that origin to `optional_host_permissions` in `manifest.json` and to the allow-list in `CONSTRAINTS.md`.
+- Embedded Razorpay Checkout.js is not used because the MV3 CSP blocks it.
+- `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` belong only in Worker secrets, never in this repository.
 
-### License verification
-License keys are issued by the checkout provider **only after a successful ₹1 purchase**. `popup.js` validates the key against the configured provider before enabling Pro:
+See `server/license-worker/README.md` for deployment and test-mode steps, and `docs/pricing/razorpay-fee-model.md` for the fee analysis.
+
+### Smart features
+`config.js` also holds the ML defaults (runtime, provider, models, timeouts, cache limit). A fresh install uses `heuristic`, so it makes no network calls. Cloud mode requires an API key and consent in the popup; the popup requests the optional provider origin at save time.
+
+### Legacy license verification
+While `PAYMENTS_MODE` is `legacy`, `popup.js` validates the key against the configured provider:
 
 ```js
 LICENSE_PROVIDER: "gumroad",           // or "lemonsqueezy"
@@ -101,27 +140,43 @@ LEMONSQUEEZY_PRODUCT_ID: "YOUR_LEMONSQUEEZY_PRODUCT_ID"
 - **Gumroad:** calls `POST https://api.gumroad.com/v2/licenses/verify`, then checks the purchase exists and is not refunded, disputed, or charged back.
 - **Lemon Squeezy:** calls `POST https://api.lemonsqueezy.com/v1/licenses/validate`, then checks the key is active and belongs to the configured product.
 
-There is intentionally **no local test key**. The only way to unlock Pro is a key issued by the provider after purchase. Enable license-key generation for the ₹1 product in Gumroad or Lemon Squeezy, then fill in its product ID before publishing.
+There is intentionally **no local test key**. The only way to unlock Pro is a key issued after a real purchase.
 
 ## Development notes
 
 - **No build step.** This is plain HTML/CSS/vanilla JS.
-- **Shared config:** `config.js` is loaded before `popup.js` and injected before `content.js`. Change the ₹1 price, checkout URL, and license provider there so the popup and in-page paywall cannot drift.
+- **Shared config:** `config.js` is loaded before `popup.js`, before `content.js`, and by `background.js`. Change the price, checkout URLs, permission-related origins, and ML defaults there so surfaces cannot drift.
+- **Service worker:** `background.js` uses `importScripts("config.js", "ml-core.js")`. Reload the extension after changing it.
 - **Reload after changes:** visit `chrome://extensions/` and click **Reload** on the extension.
 - **Content script selectors are best-effort.** ChatGPT/Claude/Gemini DOMs can change; update selectors in `content.js` if injection or extraction breaks.
+- **Smart-feature boundary:** `content.js` and `popup.js` call `background.js` via `chrome.runtime.sendMessage`; only the broker talks to cloud providers. Keep it that way.
 - **Icon format:** the manifest currently references `icons/icon.svg`. If Chrome does not render SVG icons in your environment, export PNG sizes (16/32/48/128) and update `manifest.json`.
 - **Promotional site:** open `website/index.html` directly in a browser to preview. Replace placeholder install/checkout URLs before publishing.
+
+## Checks
+
+```powershell
+node --test tests/ml-core.test.mjs
+node --test tests/background-broker.test.mjs
+node --test server/license-worker/tests/core.test.mjs
+powershell -ExecutionPolicy Bypass -File scripts/check.ps1
+```
+
+`scripts/check.ps1` syntax-checks every JS file, validates the manifest allow-list and local fallback, scans for test-key and secret leaks, and runs all three Node test suites.
 
 ## Manual smoke test checklist
 
 - [ ] Extension loads unpacked without manifest errors.
 - [ ] Popup creates, edits, copies, and deletes profiles.
-- [ ] Free limit blocks a 4th profile (unless Pro).
+- [ ] Free limit blocks a 4th profile and a 2nd workspace (unless Pro).
 - [ ] `+ Context` injects a profile on ChatGPT, Claude, and Gemini.
-- [ ] A real ₹1 purchase produces a license key that verifies and unlocks Pro.
+- [ ] Popover search filters profiles and still works with smart features off.
+- [ ] Handoff dialog copies the brief with and without a summary.
+- [ ] A fresh install makes no network calls until license verification or cloud opt-in.
+- [ ] A real ₹1 Razorpay purchase produces a key that verifies and unlocks Pro.
 - [ ] An invalid or refunded key is rejected.
-- [ ] `⇄ Bridge Chat` copies a formatted transcript (Pro only).
-- [ ] No profile data leaves local browser storage.
+- [ ] Cloud summary falls back to a local summary when the key or network is missing.
+- [ ] `⇄ Bridge Chat` copies the brief/transcript (Pro only).
 
 ## License
 

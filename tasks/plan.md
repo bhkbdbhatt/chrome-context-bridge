@@ -5,7 +5,7 @@ Detailed task list: `tasks/todo.md`
 
 ## Overview
 
-Add workspaces as a first-class, client-scoped container for context profiles, then make Pro Bridge Chat produce a structured handoff brief. The work lands in five phases: (1) schema + non-destructive migration, (2) workspace management in the popup, (3) grouped profiles in the in-page popover, (4) the handoff dialog and brief builder, (5) docs and a full verification pass. No backend, no new permissions, no build step.
+Add workspaces as a first-class, client-scoped container for context profiles, then make Pro Bridge Chat produce a structured handoff brief. The work lands in five phases: (1) schema + non-destructive migration, (2) workspace management in the popup, (3) grouped profiles in the in-page popover, (4) the handoff dialog and brief builder, (5) docs and a full verification pass. No build step. The post-V1 addendum adds a Razorpay license service and opt-in smart features.
 
 ## Architecture Decisions
 
@@ -15,7 +15,8 @@ Add workspaces as a first-class, client-scoped container for context profiles, t
 - **No global active workspace.** Popup filter is ephemeral; handoff chooses a profile at copy time. Prevents cross-tab client contamination.
 - **Pro Bridge Chat opens a dialog.** Defaults are pre-filled, with "Copy transcript only" retained so the existing one-click behavior is still reachable.
 - **Move-then-delete for non-empty workspaces.** No cascade deletes; the last workspace cannot be deleted.
-- **No new permissions or manifest changes.** Colors are a fixed palette; all user text renders via `textContent`.
+- **Manifest changes are allow-listed.** `storage` stays the only permission; cloud AI and the license service use optional host permissions requested at opt-in. Colors are a fixed palette; all user text renders via `textContent`.
+- **Background brokers network work.** `content.js` and `popup.js` call `background.js` for smart features; only the broker talks to cloud providers. The license service is called from `popup.js` during verification.
 
 ## Dependency Graph
 
@@ -96,3 +97,25 @@ Task 5 can run in parallel with Tasks 2-4 because it depends only on the schema 
 1. Default workspace name: `"My workspace"`.
 2. Handoff transcript warning threshold: 60,000 characters.
 3. Handoff profile memory: per-tab ephemeral.
+
+## Post-V1 Addendum: Razorpay + Smart Features (2026-12-10)
+
+### Phase 6 - Razorpay license service
+
+- Cloudflare Worker + KV in `server/license-worker` verifies Payment Link signatures, confirms payments with the Razorpay API, and issues/revokes keys.
+- `PAYMENTS_MODE` switches the popup between legacy Gumroad/Lemon Squeezy verification and `POST /license/verify`.
+- The extension opens a hosted Payment Link in a new tab; no embedded Checkout.js.
+- Legacy providers remain until one live Razorpay purchase, verification, and refund test pass.
+
+### Phase 7 - ML broker and UI
+
+- `ml-core.js`: deterministic tokenization, hashed embeddings, ranking, workspace suggestion, and extractive summary. No Chrome APIs, no network.
+- `background.js`: settings, API-key handling, built-in-AI detection, cloud adapters, cache, and heuristic fallbacks. Registered as the service worker.
+- Popup: smart-feature panel for runtime, cloud provider, API key, consent, and cache clearing.
+- Content: semantic search in the popover, workspace suggestion in the handoff dialog, and an optional summary section in the brief.
+
+### Phase 8 - Docs and verification
+
+- Update `CONSTRAINTS.md`, spec, plan, todo, README, and website copy for the license service, optional permissions, and ML privacy.
+- Run `node --check`, `node --test`, and `scripts/check.ps1`.
+- Manual matrix still required in Chrome, including a fresh-install no-network check and a live Razorpay purchase before removing legacy checkout.

@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ContextBridge AI — Prompt Memory & Cross-LLM Switcher</title>
-  <meta name="description" content="Save reusable context profiles and inject them into ChatGPT, Claude, and Gemini. Bridge conversations between AI platforms. 100% local, no accounts, no tracking.">
+  <meta name="description" content="Save reusable context profiles and inject them into ChatGPT, Claude, and Gemini. Organize by client workspace and bridge conversations between AI platforms. Local-first, no accounts, no tracking.">
   <meta name="theme-color" content="#121417">
   <meta property="og:title" content="ContextBridge AI — Prompt Memory & Cross-LLM Switcher">
   <meta property="og:description" content="Save your context once. Use it in every AI chat. A local-first Chrome extension for ChatGPT, Claude, and Gemini.">
@@ -69,7 +69,7 @@
           </h1>
           <p class="hero-lead">
             Save reusable prompt profiles and inject them instantly. When you switch models,
-            Bridge Chat carries the conversation with you &mdash; all locally in your browser.
+            Bridge Chat carries the conversation with you &mdash; locally by default.
           </p>
           <div class="hero-actions">
             <a class="btn btn-primary js-install-link" href="https://chromewebstore.google.com/" target="_blank" rel="noopener noreferrer">
@@ -192,7 +192,7 @@
       <div class="container trust-strip-inner">
         <div class="trust-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z" stroke="#5EE6B0" stroke-width="1.5" stroke-linejoin="round"/></svg>
-          <span>100% local</span>
+          <span>Local-first</span>
         </div>
         <div class="trust-item">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round"/><circle cx="9" cy="7" r="4" stroke="#5EE6B0" stroke-width="1.5"/><path d="M18 8l2 2 4-4" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -261,8 +261,34 @@
                 <circle cx="12" cy="15" r="1" fill="#5EE6B0"/>
               </svg>
             </div>
+            <h3 class="feature-title">Client workspaces</h3>
+            <p class="feature-text">Group profiles by client or project. Filter the in-page toolbar, move profiles between workspaces, and keep each context set separate.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="12" cy="12" r="3.2" stroke="#5EE6B0" stroke-width="1.5"/>
+              </svg>
+            </div>
+            <div class="feature-title-row">
+              <h3 class="feature-title">Smart features</h3>
+              <span class="badge-pro">Pro</span>
+            </div>
+            <p class="feature-text">Search profiles by meaning, suggest a workspace for a conversation, and add an AI handoff summary. Runs on-device or with your own cloud API key &mdash; and always has a local fallback.</p>
+          </article>
+
+          <article class="feature-card">
+            <div class="feature-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <rect x="5" y="10" width="14" height="10" rx="2.2" stroke="#5EE6B0" stroke-width="1.5"/>
+                <path d="M8 10V7a4 4 0 1 1 8 0v3" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="12" cy="15" r="1" fill="#5EE6B0"/>
+              </svg>
+            </div>
             <h3 class="feature-title">Local-first by design</h3>
-            <p class="feature-text">Your profiles and license status are stored in <code>chrome.storage.local</code> on your device. No accounts, no analytics, no servers holding your prompts.</p>
+            <p class="feature-text">Profiles, workspaces, and settings stay in <code>chrome.storage.local</code> on your device. No accounts, no analytics, and no server storing your prompts. Cloud AI is opt-in and uses your own key.</p>
           </article>
         </div>
       </div>
@@ -322,7 +348,7 @@
           <p class="section-eyebrow">Privacy, by default</p>
           <h2 class="section-title" id="privacy-title">Your prompts stay yours.</h2>
           <p class="section-lead">
-            ContextBridge AI is built to be local-first. Your context profiles live in your browser's local storage &mdash; not on our servers. There are no accounts to create and nothing to track.
+            ContextBridge AI is built to be local-first. Your context profiles, workspaces, and settings live in your browser's local storage &mdash; not on our servers. There are no accounts to create and nothing to track.
           </p>
           <ul class="check-list">
             <li class="check-item">
@@ -341,6 +367,10 @@
               <svg class="check-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#5EE6B0" stroke-width="1.5"/><path d="m9 12 2 2 4-5" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
               <span>License verification only when you choose to activate Pro</span>
             </li>
+            <li class="check-item">
+              <svg class="check-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" stroke="#5EE6B0" stroke-width="1.5"/><path d="m9 12 2 2 4-5" stroke="#5EE6B0" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span>Smart features default to local heuristics; cloud AI is opt-in with your own key and explicit consent</span>
+            </li>
           </ul>
         </div>
 
@@ -355,6 +385,10 @@
               <span class="privacy-val">Your saved context profiles</span>
             </div>
             <div class="privacy-row">
+              <span class="privacy-key">workspaces</span>
+              <span class="privacy-val">Client and project groupings</span>
+            </div>
+            <div class="privacy-row">
               <span class="privacy-key">isPro</span>
               <span class="privacy-val">Your Pro unlock status</span>
             </div>
@@ -363,7 +397,7 @@
               <span class="privacy-val privacy-val-accent">Your browser (local only)</span>
             </div>
           </div>
-          <p class="privacy-panel-note">That's it. No prompt content leaves your device through this extension.</p>
+          <p class="privacy-panel-note">Prompt content leaves your device only if you explicitly enable cloud smart features. The license service stores payment metadata and a hashed key, never your prompts.</p>
         </div>
       </div>
     </section>
@@ -374,7 +408,7 @@
         <div class="section-header">
           <p class="section-eyebrow">Simple pricing</p>
           <h2 class="section-title" id="pricing-title">Free to start. Pro when you need it.</h2>
-          <p class="section-lead">Use the core features for free. Unlock Bridge Chat and unlimited profiles for a one-time &#8377;1.</p>
+          <p class="section-lead">Use the core features for free. Unlock Bridge Chat, unlimited workspaces and profiles, and smart features for a one-time &#8377;1.</p>
         </div>
         <div class="pricing-grid">
           <div class="pricing-card">
@@ -384,10 +418,10 @@
               <p class="pricing-desc">Everything you need to stop retyping your best prompts.</p>
             </div>
             <ul class="pricing-features">
-              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up to <strong>3 context profiles</strong></span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Up to <strong>3 context profiles</strong> and 1 workspace</span></li>
               <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>One-click context injection</span></li>
               <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Works on ChatGPT, Claude &amp; Gemini</span></li>
-              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>100% local, no account</span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Local-first, no account</span></li>
             </ul>
             <a class="btn btn-secondary btn-block js-install-link" href="https://chromewebstore.google.com/" target="_blank" rel="noopener noreferrer">Add to Chrome &mdash; free</a>
           </div>
@@ -396,13 +430,14 @@
             <div class="pricing-card-top">
               <p class="pricing-tier">Pro</p>
               <div class="pricing-price"><span class="pricing-amount">&#8377;1</span><span class="pricing-period">one-time</span></div>
-              <p class="pricing-desc">Unlock Bridge Chat and unlimited profiles with one micro-payment.</p>
+              <p class="pricing-desc">Unlock Bridge Chat, unlimited workspaces and profiles, and smart features with one micro-payment.</p>
             </div>
             <ul class="pricing-features">
-              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Unlimited</strong> context profiles</span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Unlimited</strong> context profiles and workspaces</span></li>
               <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Everything in Free</span></li>
-              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Bridge Chat</strong> &mdash; copy a conversation to continue in another AI</span></li>
-              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>License key unlock (Gumroad / Lemon Squeezy)</span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Handoff brief</strong> &mdash; carry a conversation plus client context into another AI</span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span><strong>Smart features</strong> &mdash; semantic search, workspace suggestions, AI summary (local fallback)</span></li>
+              <li class="pricing-feature"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-9" stroke="#5EE6B0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg><span>License key unlock (Razorpay or legacy checkout)</span></li>
             </ul>
             <a class="btn btn-primary btn-block js-checkout-link" href="https://your-store.gumroad.com/l/contextbridge-ai-pro" target="_blank" rel="noopener noreferrer">Unlock for &#8377;1</a>
             <p class="pricing-note">Your license key is delivered after the &#8377;1 payment. Activate it in the extension.</p>
@@ -418,7 +453,7 @@
         <div class="section-header-left">
           <p class="section-eyebrow">FAQ</p>
           <h2 class="section-title" id="faq-title">Questions, answered.</h2>
-          <p class="section-lead">The short version: it’s local, simple, and built for people who use more than one AI.</p>
+          <p class="section-lead">The short version: it’s local-first, simple, and built for people who use more than one AI.</p>
         </div>
         <div class="faq-list">
           <div class="faq-item">
@@ -427,7 +462,7 @@
           </div>
           <div class="faq-item">
             <button class="faq-question" id="faq-q2" aria-expanded="false" aria-controls="faq-a2"><span>Is my data sent anywhere?</span><svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div class="faq-answer" id="faq-a2" role="region" aria-labelledby="faq-q2"><div class="faq-answer-inner"><p>No. Your profiles are saved in <code>chrome.storage.local</code> on your device. The extension has no analytics and no backend for your prompts. If you activate Pro, the extension only contacts the license provider you configure to verify your key.</p></div></div>
+            <div class="faq-answer" id="faq-a2" role="region" aria-labelledby="faq-q2"><div class="faq-answer-inner"><p>Your profiles, workspaces, and settings are saved in <code>chrome.storage.local</code> on your device. The extension has no analytics and no backend for your prompts. If you activate Pro, a small license service verifies your Razorpay payment and stores a hashed key. Smart features run locally by default; cloud mode sends text to your chosen provider only after you add your own API key and tick the consent box.</p></div></div>
           </div>
           <div class="faq-item">
             <button class="faq-question" id="faq-q3" aria-expanded="false" aria-controls="faq-a3"><span>What does "Bridge Chat" do?</span><svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
@@ -435,11 +470,11 @@
           </div>
           <div class="faq-item">
             <button class="faq-question" id="faq-q4" aria-expanded="false" aria-controls="faq-a4"><span>How do I unlock Pro?</span><svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div class="faq-answer" id="faq-a4" role="region" aria-labelledby="faq-q4"><div class="faq-answer-inner"><p>Pay &#8377;1 and the checkout provider issues your license key. Open the extension popup, click <strong>“Have a license key?”</strong>, paste the key, and verify. Your Pro status is saved locally.</p></div></div>
+            <div class="faq-answer" id="faq-a4" role="region" aria-labelledby="faq-q4"><div class="faq-answer-inner"><p>Pay &#8377;1 through the checkout (Razorpay when enabled). After payment, the success page shows your license key once. Open the extension popup, click <strong>“Have a license key?”</strong>, paste the key, and verify. Your Pro status is saved locally.</p></div></div>
           </div>
           <div class="faq-item">
             <button class="faq-question" id="faq-q5" aria-expanded="false" aria-controls="faq-a5"><span>What permissions does it need?</span><svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-            <div class="faq-answer" id="faq-a5" role="region" aria-labelledby="faq-q5"><div class="faq-answer-inner"><p>It uses <code>storage</code> to save your profiles locally and runs on <code>chatgpt.com</code>, <code>claude.ai</code>, and <code>gemini.google.com</code> to show the toolbar and inject/bridge text. That’s it.</p></div></div>
+            <div class="faq-answer" id="faq-a5" role="region" aria-labelledby="faq-q5"><div class="faq-answer-inner"><p>It uses <code>storage</code> to save your profiles and workspaces locally and runs on <code>chatgpt.com</code>, <code>claude.ai</code>, and <code>gemini.google.com</code> to show the toolbar and inject/bridge text. Cloud smart features ask for permission for the model provider's origin only when you enable them. That’s it.</p></div></div>
           </div>
         </div>
       </div>
@@ -482,7 +517,7 @@
         </div>
         <div class="footer-col">
           <p class="footer-col-title">Privacy</p>
-          <p class="footer-note">All data stays local in your browser. No accounts. No tracking.</p>
+          <p class="footer-note">Profiles and workspaces stay local. No accounts. No tracking. Cloud smart features are opt-in with your own key.</p>
         </div>
       </div>
     </div>

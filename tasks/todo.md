@@ -212,8 +212,78 @@ Plan: `tasks/plan.md`
 
 ## Final Checkpoint: Complete
 
-- [ ] All ten spec success criteria verified.
-- [ ] `node --check config.js popup.js content.js website/app.js` passes (run individually).
-- [ ] `manifest.json` parses; no permission changes.
+- [ ] All spec success criteria verified.
+- [ ] `node --check` passes for `config.js`, `popup.js`, `content.js`, `ml-core.js`, `background.js`, and `website/app.js`.
+- [ ] `manifest.json` parses and stays inside the `CONSTRAINTS.md` allow-list.
+- [ ] `node --test` passes for the ML core and license Worker.
 - [ ] Manual matrix from the spec completed and recorded.
 - [ ] Working tree reviewed with the human before commit.
+- [ ] A live Razorpay purchase verifies Pro before legacy checkout is removed.
+
+---
+
+## Task 9: Razorpay license service + popup dispatcher
+
+**Description:** Add a Cloudflare Worker + KV license service for Razorpay Payment Links and switch the popup between legacy providers and the service.
+
+**Acceptance criteria:**
+- [x] Worker verifies webhook and Payment Link signatures in constant time.
+- [x] Worker confirms captured INR payments and issues/revokes hashed license keys.
+- [x] Worker rejects replay, invalid signature, non-INR, and wrong-amount payments.
+- [x] `popup.js` calls `POST {LICENSE_SERVICE_URL}/license/verify` when `PAYMENTS_MODE` is `razorpay`.
+- [x] Popup requests the optional Worker host permission before verification.
+- [x] Upgrade buttons open the hosted Payment Link; embedded Checkout.js is not used.
+- [ ] Live purchase, verification, and refund test pass in a clean Chrome profile.
+
+**Verification:**
+- [x] `node --test server/license-worker/tests/core.test.mjs`
+- [ ] Deploy the Worker, configure Razorpay test mode, and run the payment/refund matrix.
+
+**Dependencies:** None
+**Files likely touched:** `config.js`, `popup.js`, `background.js` (none), `server/license-worker/*`, `manifest.json`
+
+---
+
+## Task 10: ML broker, settings UI, and content integration
+
+**Description:** Add the four smart capabilities behind a background broker with cloud, on-device, and heuristic runtimes.
+
+**Acceptance criteria:**
+- [x] `ml-core.js` implements tokenization, hashed embeddings, semantic ranking, workspace suggestion, and extractive summaries.
+- [x] `background.js` handles settings, API keys, cache, cloud adapters, and heuristic fallbacks.
+- [x] Popup exposes runtime, cloud provider, API key, consent, remember-key, and cache clearing.
+- [x] Cloud mode requires consent plus an API key and requests the optional provider origin.
+- [x] Popover supports semantic profile search with a local fallback.
+- [x] Handoff dialog suggests a workspace and can add an ML summary with a local fallback.
+- [x] The deterministic brief remains available when smart features are off.
+- [ ] Chrome built-in AI availability is confirmed in the target Chrome build.
+
+**Verification:**
+- [x] `node --test tests/ml-core.test.mjs`
+- [x] `node --test tests/background-broker.test.mjs`
+- [x] `node --check background.js ml-core.js content.js popup.js` (run individually)
+- [ ] Manual: run each runtime and its fallback in Chrome.
+
+**Dependencies:** Task 7 for the dialog
+**Files likely touched:** `ml-core.js`, `background.js`, `popup.html`, `popup.css`, `popup.js`, `content.js`, `content.css`, `manifest.json`
+
+---
+
+## Task 11: Docs, constraints, and website
+
+**Description:** Align every published surface with the license service, optional permissions, and ML privacy model.
+
+**Acceptance criteria:**
+- [x] `CONSTRAINTS.md` allow-lists permissions and origin use.
+- [x] `scripts/check.ps1` checks new files, the manifest allow-list, network ownership, secrets, and local fallback.
+- [x] Spec, plan, and todo describe the post-V1 architecture.
+- [x] README and website copy explain Razorpay, smart-feature privacy, and local fallback.
+- [ ] Website privacy copy is reviewed by a human before publish.
+
+**Verification:**
+- [x] `powershell -ExecutionPolicy Bypass -File scripts/check.ps1`
+- [x] Read the website end to end for stale "no backend / no network" claims.
+
+**Dependencies:** Tasks 9-10
+**Files likely touched:** `CONSTRAINTS.md`, `scripts/check.ps1`, `README.md`, `website/index.html`, `website/app.js`, spec/plan/todo
+

@@ -6,7 +6,7 @@ Date: 2026-12-08
 
 ## Objective
 
-Give agency operators a way to organize reusable AI context **per client** and hand a conversation off as a clean, structured brief — without accounts, sync, or a backend.
+Give agency operators a way to organize reusable AI context **per client** and hand a conversation off as a clean, structured brief — without accounts or sync. The only backend is a stateless license service that verifies Razorpay payments and issues keys; smart features can call a cloud model only with the user's own API key and explicit consent.
 
 - **User:** a solo agency operator (or the lead of a small team) who uses ChatGPT, Claude, and/or Gemini across multiple clients in one browser.
 - **Problem:** today every profile lives in one flat list. There is no way to say "these prompts belong to Acme." Bridge Chat copies a raw transcript with no client context.
@@ -26,8 +26,8 @@ Inferred (flag now if wrong; otherwise these are baked into the spec):
 4. The default migrated workspace is named **"My workspace"** with the accent color `#5ee6b0`.
 5. Free tier = **1 workspace + 3 profiles total** (current profile cap preserved). Pro = unlimited workspaces, unlimited profiles, handoff brief.
 6. Workspace names are free-form, trimmed, **max 40 chars**; colors come from a **fixed palette**, not free-form hex.
-7. No `manifest.json` changes and **no new permissions**.
-8. `content.js` remains **read-only** for profiles/workspaces; `popup.js` owns all writes and migration.
+7. `manifest.json` stays on the `storage` permission and an allow-listed set of origins. Cloud AI origins and the license service are **optional** host permissions, requested from the popup when the user opts in.
+8. `content.js` remains **read-only** for profiles/workspaces; `popup.js` owns all writes and migration. `content.js` never calls providers directly; `background.js` brokers smart features and license traffic.
 9. There is **no automated test framework** and no build step; verification is static checks plus a manual matrix.
 10. Existing single-workspace users see **no behavioral change** to injection or Bridge Chat besides the grouped popover and handoff dialog.
 
@@ -36,8 +36,9 @@ Inferred (flag now if wrong; otherwise these are baked into the spec):
 - Chrome Extension **Manifest V3**
 - Vanilla HTML/CSS/JavaScript (no framework, no bundler, no build step)
 - `chrome.storage.local` for all state
-- Provider license verification via `config.js` + `popup.js` (already shipped; unchanged here)
-- No backend, no accounts, no analytics
+- License verification via `config.js` + `popup.js`; Razorpay keys come from a Cloudflare Worker + KV license service
+- Smart features via `background.js` with three runtimes: local heuristics, Chrome built-in AI, and a user-key cloud provider
+- No accounts, no sync, no analytics
 
 ## Commands
 
@@ -208,13 +209,15 @@ Deliberate decisions:
 
 Pro Bridge Chat opens a dialog (same modal pattern as `showProModal`):
 
-- Workspace select → profile select → **Include transcript** toggle.
-- Defaults: last profile inserted **in this tab** (ephemeral state), else the first profile; transcript on.
+- Workspace select → profile select → **Include transcript** toggle → **Add a summary** toggle.
+- Defaults: last profile inserted **in this tab** (ephemeral state), else the first profile; transcript on. Local summaries are on by default; cloud summaries are opt-in per handoff so opening the dialog never sends a transcript to a provider by itself.
+- The summary request goes through `background.js`. If cloud/on-device is unavailable, the local extractive summary is used instead; the toggle still works offline.
+- A workspace suggestion appears when the background broker has enough confidence; it is advisory and never changes the selection automatically.
 - Live character count; warn (non-blocking) above ~60,000 characters.
 - Primary: **Copy brief**. Secondary: **Copy transcript only** (current behavior).
 - Esc closes; focus starts on the primary action; toast on copy success/failure via existing `copyToClipboard` + `showToast`.
 
-Deterministic template (no AI summarization — no backend):
+Deterministic template; the optional `## Summary` section is filled by the ML broker or its local fallback:
 
 ```md
 # Handoff: {workspace name}
@@ -224,6 +227,9 @@ Source: {ChatGPT | Claude | Gemini}
 
 ## Working context — {profile title}
 {profile context}
+
+## Summary
+{optional ML summary with a local extractive fallback}
 
 ## Conversation so far
 {formatted messages, reusing formatTranscript logic}
@@ -314,20 +320,23 @@ Expected: two profiles intact with `workspaceId`, one `"My workspace"`, `schemaV
 ## Boundaries
 
 - **Always**
-  - Keep the extension local-first; no network calls except existing license verification.
+  - Keep profiles and workspaces local; network calls are limited to license verification and opt-in smart features.
+  - Route license and cloud traffic through `background.js`; `content.js` never calls providers.
   - Preserve existing profiles through migration; never delete during migration.
   - Use `textContent` for user data; validate names and workspace references.
-  - Keep `config.js` the single source for price, storage keys, and limits.
+  - Keep `config.js` the single source for price, storage keys, limits, and ML defaults.
+  - Keep the local heuristic runtime as the default and as the fallback for every smart feature.
   - Run the static checks before declaring work done.
 - **Ask first**
   - Any schema change beyond v2, or adding tombstones/archive.
-  - New permissions or `manifest.json` changes.
-  - Adding a backend, accounts, or sync.
+  - Adding a required permission or a new origin beyond the allow-list in `CONSTRAINTS.md`.
+  - Adding accounts, sync, or storing chat content on a server.
   - Changing the ₹1 price or the free-tier limits.
 - **Never**
   - Reintroduce a test-key or offline Pro bypass.
   - Cascade-delete profiles when a workspace is deleted.
   - Put user-entered workspace names through `innerHTML`.
+  - Ship a Razorpay `key_secret`, webhook secret, or API key in any extension file.
   - Commit storage dumps or real license keys.
 
 ## Success Criteria
@@ -339,9 +348,11 @@ Expected: two profiles intact with `workspaceId`, one `"My workspace"`, `schemaV
 5. Deleting a non-empty workspace requires a destination and reassigns all its profiles; the last workspace cannot be deleted.
 6. The in-page popover groups profiles by workspace and updates live on storage changes; a single workspace renders flat.
 7. Context insertion works unchanged on all three supported sites.
-8. Pro Bridge Chat opens the handoff dialog; the copied brief contains workspace, profile context, transcript, and continuation sections; transcript-only remains available.
+8. Pro Bridge Chat opens the handoff dialog; the copied brief contains workspace, profile context, an optional summary, transcript, and continuation sections; transcript-only remains available.
 9. Free Bridge Chat still shows the ₹1 paywall modal.
-10. No new permissions or manifest changes; `node --check`, manifest parse, and forbidden-string grep all pass.
+10. Manifest permissions stay within the `CONSTRAINTS.md` allow-list; `node --check`, `node --test`, manifest parse, and forbidden-string grep all pass.
+11. A fresh install makes no network calls until the user verifies a license or opts into a cloud runtime.
+12. Every smart feature still works with the runtime set to `heuristic` or when a cloud/on-device model is unavailable.
 
 ## Out of Scope (Deferred)
 
@@ -350,7 +361,8 @@ Expected: two profiles intact with `workspaceId`, one `"My workspace"`, `schemaV
 - **Local audit trail** — nothing to audit until workspaces exist; demand unvalidated.
 - **Team license seats** — provider seat enforcement is fragile; belongs to a Team tier.
 - **Live sync / orgs / roles** — requires a backend and a higher price.
-- **AI-generated handoff summaries** — needs a backend or user API keys.
+- **Server-side AI without a user key** — would make the project pay for inference and store user text; deferred.
+- **Email delivery of license keys** — the success page shows the key once; support handles recovery.
 - **Archive/tombstone soft-delete** — only needed when sync arrives.
 - **Multi-workspace profile membership** — V1 keeps exactly one workspace per profile.
 - **Re-verification of refunded Pro keys** — pre-existing gap, not addressed here.
@@ -360,3 +372,29 @@ Expected: two profiles intact with `workspaceId`, one `"My workspace"`, `schemaV
 1. Should the default workspace be named `"My workspace"`, or `"Personal"` / `"Default"`? (Spec assumes `"My workspace"`.)
 2. Is a 60,000-character transcript warning the right threshold, or should the brief hard-cap?
 3. Should the handoff dialog remember the last profile choice across tabs (persisted preference) or stay strictly per-tab ephemeral? (Spec assumes per-tab.)
+
+## Addendum: Razorpay + smart features (2026-12-10)
+
+### Payments
+
+- `PAYMENTS_MODE` in `config.js` switches between the legacy Gumroad/Lemon Squeezy path and Razorpay.
+- Razorpay uses a **hosted Payment Link opened in a new tab**; embedded Checkout.js is not viable under the MV3 CSP.
+- The extension contains only the public `key_id`-less Payment Link URL and `LICENSE_SERVICE_URL`. The `key_secret` and webhook secret live only in Worker secrets.
+- A Cloudflare Worker + KV verifies the Payment Link signature, confirms the payment with the Razorpay API, and issues/revokes a license key. The extension verifies the pasted key with `POST /license/verify`.
+- The legacy providers stay in the code until one real Razorpay purchase, verification, and refund test pass.
+
+### Smart features
+
+- Four capabilities: AI handoff summary, semantic profile search, workspace suggestion, and the local extractive brief.
+- `background.js` is the single broker. It exposes `ml:getCapabilities`, `ml:saveSettings`, `ml:clearCache`, `ml:summarize`, `ml:search`, and `ml:suggestWorkspace`.
+- Runtimes: `heuristic` (default, no network), `ondevice` (Chrome built-in AI when available), and `cloud` (user key + explicit consent).
+- Cloud calls go only to `generativelanguage.googleapis.com` or `api.openai.com`, after the popup requests the optional host permission.
+- Cached summaries and embeddings live in `chrome.storage.local` and can be cleared from the popup.
+- Every runtime falls back to `ml-core.js` heuristics, so a missing key, unavailable model, or offline state never blocks a feature.
+
+### Privacy
+
+- Profiles, workspaces, and transcripts stay in the browser.
+- The license service stores payment metadata and hashed license keys only.
+- Cloud mode sends the selected profile text and transcript to the user's chosen provider; the consent checkbox states this before saving.
+
