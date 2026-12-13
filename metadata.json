@@ -1,0 +1,5 @@
+{
+  "name": "ContextBridge AI",
+  "description": "Save reusable context profiles and inject them into ChatGPT, Claude, and Gemini. Local-first Chrome extension and website.",
+  "capabilities": []
+}
