@@ -7,10 +7,12 @@
     "build": "echo 'No build step required for static site & extension'",
     "start": "node server.ts",
     "test": "node --test tests/ml-core.test.mjs tests/background-broker.test.mjs server/license-worker/tests/core.test.mjs",
-    "lint": "tsc --noEmit || true"
+    "lint": "tsc --noEmit || true",
+    "record": "node scripts/record-demo.mjs"
   },
   "dependencies": {
-    "express": "^4.19.2"
+    "express": "^4.19.2",
+    "playwright": "^1.66.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
