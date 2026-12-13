@@ -194,15 +194,15 @@ Plan: `tasks/plan.md`
 **Description:** Update the README and website copy to describe workspaces and the handoff brief while keeping the ₹1 Pro framing and purchase-gated licensing.
 
 **Acceptance criteria:**
-- [ ] README documents workspaces, the handoff brief, and the v2 storage shape at a high level.
-- [ ] Website copy mentions client workspaces/handoff without changing the ₹1 price.
-- [ ] No test-key or `PRO-TEST-2026` references are introduced.
-- [ ] Project structure in README includes `spec/` and `tasks/`.
+- [x] README documents workspaces, the handoff brief, and the v2 storage shape at a high level.
+- [x] Website copy mentions client workspaces/handoff without changing the ₹1 price.
+- [x] No test-key or `PRO-TEST-2026` references are introduced.
+- [x] Project structure in README includes `spec/` and `tasks/`.
 
 **Verification:**
-- [ ] `node --check website/app.js`
-- [ ] Grep for `PRO-TEST-2026|TEST_LICENSE_KEY` returns nothing.
-- [ ] Confirm `₹1` / `INR` / `one-time` copy is intact.
+- [x] `node --check website/app.js`
+- [x] Grep for `PRO-TEST-2026|TEST_LICENSE_KEY` returns nothing.
+- [x] Confirm `₹1` / `INR` / `one-time` copy is intact.
 
 **Dependencies:** Task 7 (content may be drafted earlier, finalized after 7)
 **Files likely touched:** `README.md`, `website/index.html`
@@ -213,9 +213,9 @@ Plan: `tasks/plan.md`
 ## Final Checkpoint: Complete
 
 - [ ] All spec success criteria verified.
-- [ ] `node --check` passes for `config.js`, `popup.js`, `content.js`, `ml-core.js`, `background.js`, and `website/app.js`.
-- [ ] `manifest.json` parses and stays inside the `CONSTRAINTS.md` allow-list.
-- [ ] `node --test` passes for the ML core and license Worker.
+- [x] `node --check` passes for `config.js`, `popup.js`, `content.js`, `ml-core.js`, `background.js`, and `website/app.js`.
+- [x] `manifest.json` parses and stays inside the `CONSTRAINTS.md` allow-list.
+- [x] `node --test` passes for the ML core and license Worker.
 - [ ] Manual matrix from the spec completed and recorded.
 - [ ] Working tree reviewed with the human before commit.
 - [ ] A live Razorpay purchase verifies Pro before legacy checkout is removed.

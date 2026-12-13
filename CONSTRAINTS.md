@@ -76,8 +76,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 
 | Metric | Today | Direction |
 |---|---|---|
-| Tasks complete with static/logic verification (of 11) | 10 | must not regress |
-| Unit tests (ML core + broker + Worker core) | 35 passing | must not regress |
+| Tasks complete with static/logic verification (of 11) | 11 | must not regress |
+| Unit tests (ML core + broker + workspace/handoff + Worker core) | 52 passing | must not regress |
 | Real-browser migration test | 0 of 1 | must pass before release |
 | Live Razorpay purchase test | 0 of 1 | must pass before removing legacy checkout |
 | Manual ML runtime matrix (off/heuristic/ondevice/cloud) | 0 of 4 | must pass before release |

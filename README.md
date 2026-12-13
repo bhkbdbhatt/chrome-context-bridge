@@ -1,6 +1,6 @@
 # ContextBridge AI
 
-ContextBridge AI is a local-first Manifest V3 Chrome extension for saving reusable context profiles and using them inside ChatGPT, Claude, and Gemini. It also includes a **Bridge Chat** action that copies the current conversation as a clean transcript so you can continue it in another AI. Bridge Chat is unlocked with a one-time **₹1 (INR)** Pro license — not USD.
+ContextBridge AI is a local-first Manifest V3 Chrome extension for saving reusable context profiles and using them inside ChatGPT, Claude, and Gemini. It also includes a **Bridge Chat** action that copies the current conversation as a clean transcript or a structured handoff brief so you can continue it in another AI. Bridge Chat is unlocked with a one-time **₹1 (INR)** Pro license — not USD.
 
 ## What it does
 
@@ -28,10 +28,32 @@ ContextBridge AI is a local-first Manifest V3 Chrome extension for saving reusab
 
 ### Save a profile
 1. Click the extension icon to open the popup.
-2. Enter a profile title and context instructions.
-3. Click **Save profile**.
+2. Choose the workspace the profile belongs to.
+3. Enter a profile title and context instructions.
+4. Click **Save profile**.
 
 Free plan: up to **3 profiles**. Pro: unlimited profiles plus Bridge Chat for a one-time **₹1** (INR) unlock.
+
+### Workspaces and the handoff brief
+
+A **workspace** files profiles under one client or project (for example, "Acme Corp"). Every profile belongs to exactly one workspace — membership is the profile's `workspaceId`, with no separate stored list.
+
+- **Organize:** filter the popup list with the workspace chips (`All` shows a workspace badge on each card), move a profile by editing it and changing its workspace, rename a workspace, or delete one. Deleting a non-empty workspace first asks where its profiles should move — profiles are reassigned, never deleted. The last workspace cannot be deleted.
+- **Limits:** Free includes **1 workspace** and 3 profiles total. Pro unlocks unlimited workspaces and profiles.
+- **In-page:** the `+ Context` popover groups profiles under workspace headers (flat when there is only one workspace, with a filter select when there are more than three) and updates live when popup storage changes.
+- **Handoff brief (Pro):** `⇄ Bridge Chat` opens a dialog to pick the workspace and profile (defaults to the last profile inserted in the tab). **Copy brief** produces Markdown with the workspace name, prepared date, source platform, working context, an optional summary (local heuristic fallback included), the transcript, a continuation instruction, and an empty Open Questions checklist. **Copy transcript only** keeps the original one-click Bridge Chat output.
+
+Storage is schema v2, written by the popup in one multi-key set:
+
+```js
+{
+  schemaVersion: 2,
+  workspaces: [{ id: "ws_…", name: "Acme Corp", color: "#5ee6b0", createdAt, updatedAt }],
+  profiles: [{ id: "pf_…", workspaceId: "ws_…", title, context, createdAt, updatedAt }]
+}
+```
+
+Legacy (pre-v2) profiles migrate into one **"My workspace"** on first popup open; migration is non-destructive and idempotent, and the content script only ever reads this shape tolerantly — it never writes profiles or workspaces.
 
 ### Inject context into an AI chat
 1. Open ChatGPT, Claude, or Gemini.
@@ -72,7 +94,16 @@ Free plan: up to **3 profiles**. Pro: unlimited profiles plus Bridge Chat for a 
 ├── server/
 │   └── license-worker/ # Cloudflare Worker + KV Razorpay license service
 ├── tests/
-│   └── ml-core.test.mjs
+│   ├── ml-core.test.mjs
+│   ├── background-broker.test.mjs
+│   └── workspace-handoff.test.mjs  # popup migration/workspaces + content handoff (VM + fake DOM)
+├── spec/
+│   └── SPEC-client-workspaces.md   # Client workspaces + handoff brief spec
+├── tasks/
+│   ├── plan.md        # Phased implementation plan
+│   └── todo.md        # Task list with acceptance criteria
+├── scripts/
+│   └── check.ps1      # Constraint checks (syntax, manifest allow-list, tests)
 ├── docs/
 │   └── pricing/       # Razorpay fee/settlement model
 └── website/           # Static promotional landing page
@@ -158,16 +189,18 @@ There is intentionally **no local test key**. The only way to unlock Pro is a ke
 ```powershell
 node --test tests/ml-core.test.mjs
 node --test tests/background-broker.test.mjs
+node --test tests/workspace-handoff.test.mjs
 node --test server/license-worker/tests/core.test.mjs
 powershell -ExecutionPolicy Bypass -File scripts/check.ps1
 ```
 
-`scripts/check.ps1` syntax-checks every JS file, validates the manifest allow-list and local fallback, scans for test-key and secret leaks, and runs all three Node test suites.
+`scripts/check.ps1` syntax-checks every JS file, validates the manifest allow-list and local fallback, scans for test-key and secret leaks, and runs all four Node test suites.
 
 ## Manual smoke test checklist
 
 - [ ] Extension loads unpacked without manifest errors.
 - [ ] Popup creates, edits, copies, and deletes profiles.
+- [ ] Workspaces: create/filter/move/rename/delete (non-empty moves profiles; last workspace blocked).
 - [ ] Free limit blocks a 4th profile and a 2nd workspace (unless Pro).
 - [ ] `+ Context` injects a profile on ChatGPT, Claude, and Gemini.
 - [ ] Popover search filters profiles and still works with smart features off.

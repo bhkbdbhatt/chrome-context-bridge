@@ -68,7 +68,7 @@ Task 5 can run in parallel with Tasks 2-4 because it depends only on the schema 
 - [ ] Free users still see the ₹1 paywall
 
 ### Phase 5: Polish and verify
-- [ ] Task 8: README + website copy
+- [x] Task 8: README + website copy
 - [ ] Final verification matrix
 
 ### Checkpoint: Complete

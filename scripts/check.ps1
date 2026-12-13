@@ -156,7 +156,7 @@ if ($background -notmatch 'importScripts\("config\.js",\s*"ml-core\.js"\)') {
 }
 
 # --- Unit tests --------------------------------------------------------------
-& node --test (Join-Path $root "tests/ml-core.test.mjs") (Join-Path $root "tests/background-broker.test.mjs") (Join-Path $root "server/license-worker/tests/core.test.mjs")
+& node --test (Join-Path $root "tests/ml-core.test.mjs") (Join-Path $root "tests/background-broker.test.mjs") (Join-Path $root "tests/workspace-handoff.test.mjs") (Join-Path $root "server/license-worker/tests/core.test.mjs")
 if ($LASTEXITCODE -ne 0) {
   throw "node --test failed."
 }

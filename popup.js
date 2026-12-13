@@ -1167,6 +1167,8 @@
   function handleColorSwatchClick(event) {
     const swatch = event.target.closest("button[data-color]");
     if (!swatch) return;
+    // Colors come from the fixed palette only; ignore anything else.
+    if (!WORKSPACE_COLOR_VALUES.includes(swatch.dataset.color)) return;
     state.newWorkspaceColor = swatch.dataset.color;
     renderColorSwatches();
   }
@@ -1384,7 +1386,9 @@
     const workspace = {
       id: generateId("ws"),
       name: name,
-      color: state.newWorkspaceColor,
+      color: WORKSPACE_COLOR_VALUES.includes(state.newWorkspaceColor)
+        ? state.newWorkspaceColor
+        : DEFAULT_WORKSPACE_COLOR,
       createdAt: Date.now(),
       updatedAt: Date.now()
     };
