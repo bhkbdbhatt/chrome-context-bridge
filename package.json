@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "tsx server.ts",
     "build": "echo 'No build step required for static site & extension'",
+    "record": "node scripts/record-demo.mjs",
     "start": "node server.ts",
     "test": "node --test tests/ml-core.test.mjs tests/background-broker.test.mjs server/license-worker/tests/core.test.mjs",
     "lint": "tsc --noEmit || true",
